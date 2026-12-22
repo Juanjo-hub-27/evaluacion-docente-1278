@@ -1,0 +1,1062 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Eye,
+  FileEdit,
+  Printer,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
+import {
+  COMPETENCIAS_COMPORTAMENTALES,
+  COMPETENCIAS_FUNCIONALES_DOCENTE,
+} from "@/data/anexo1-glosario";
+import { obtenerSugerenciasPorCompetencia } from "@/data/contribuciones-sugeridas";
+import {
+  cargarEstadoLocal,
+  crearEstadoInicial,
+  descargarArchivo,
+  guardarEstadoLocal,
+  limpiarEstadoLocal,
+} from "@/lib/storage";
+import type {
+  AreaGestionDocente,
+  EstadoEvaluacionLocal,
+  PlantillaAnexo5,
+} from "@/lib/types";
+import {
+  exportarAnexo5JSON,
+  formatearFechaMEN,
+  validarAnexo5,
+} from "@/lib/validaciones";
+
+export default function Anexo5Page() {
+  const [estado, setEstado] = useState<EstadoEvaluacionLocal>(() =>
+    crearEstadoInicial()
+  );
+  const [cargado, setCargado] = useState(false);
+  const [vista, setVista] = useState<"editor" | "preview">("editor");
+  const [glosarioAbierto, setGlosarioAbierto] = useState<Record<string, boolean>>(
+    {}
+  );
+
+  useEffect(() => {
+    setEstado(cargarEstadoLocal());
+    setCargado(true);
+  }, []);
+
+  useEffect(() => {
+    if (cargado) {
+      guardarEstadoLocal(estado);
+    }
+  }, [estado, cargado]);
+
+  const { anexo5 } = estado;
+  const validacion = useMemo(() => validarAnexo5(anexo5), [anexo5]);
+
+  function actualizarDatosGenerales(
+    campo: keyof typeof anexo5.datosGenerales,
+    valor: string | number
+  ) {
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: {
+        ...prev.anexo5,
+        datosGenerales: {
+          ...prev.anexo5.datosGenerales,
+          [campo]: valor,
+        },
+      },
+    }));
+  }
+
+  function actualizarPonderacion(area: AreaGestionDocente, valor: number) {
+    const numero = Number.isNaN(valor) ? 0 : valor;
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: {
+        ...prev.anexo5,
+        ponderaciones: {
+          ...prev.anexo5.ponderaciones,
+          [area]: numero,
+        },
+      },
+    }));
+  }
+
+  function actualizarContribucion(
+    competenciaId: string,
+    campo:
+      | "contribucion"
+      | "criterios"
+      | "evidenciasPrevistas"
+      | "evidenciasSegundaValoracion",
+    valor: string
+  ) {
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: {
+        ...prev.anexo5,
+        contribuciones: prev.anexo5.contribuciones.map((c) =>
+          c.competenciaId === competenciaId ? { ...c, [campo]: valor } : c
+        ),
+      },
+    }));
+  }
+
+  function aplicarSugerencia(competenciaId: string, sugerenciaId: string) {
+    const sug = obtenerSugerenciasPorCompetencia(competenciaId).find(
+      (s) => s.id === sugerenciaId
+    );
+    if (!sug) return;
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: {
+        ...prev.anexo5,
+        contribuciones: prev.anexo5.contribuciones.map((c) =>
+          c.competenciaId === competenciaId
+            ? {
+                ...c,
+                contribucion: sug.texto,
+                criterios: sug.criteriosSugeridos
+                  .map((cr, i) => `${i + 1}) ${cr}`)
+                  .join("\n"),
+                evidenciasPrevistas: sug.evidenciasSugeridas
+                  .map((ev) => `• ${ev}`)
+                  .join("\n"),
+              }
+            : c
+        ),
+      },
+    }));
+  }
+
+  function alternarComportamental(competenciaId: string, nombre: string) {
+    setEstado((prev) => {
+      const existe = prev.anexo5.comportamentales.some(
+        (c) => c.competenciaId === competenciaId
+      );
+      if (existe) {
+        return {
+          ...prev,
+          anexo5: {
+            ...prev.anexo5,
+            comportamentales: prev.anexo5.comportamentales.filter(
+              (c) => c.competenciaId !== competenciaId
+            ),
+          },
+        };
+      }
+      if (prev.anexo5.comportamentales.length >= 3) {
+        return prev;
+      }
+      return {
+        ...prev,
+        anexo5: {
+          ...prev.anexo5,
+          comportamentales: [
+            ...prev.anexo5.comportamentales,
+            {
+              competenciaId,
+              competenciaNombre: nombre,
+              evidenciasPrevistas: "",
+              evidenciasSegundaValoracion: "",
+            },
+          ],
+        },
+      };
+    });
+  }
+
+  function actualizarComportamental(
+    competenciaId: string,
+    campo: "evidenciasPrevistas" | "evidenciasSegundaValoracion",
+    valor: string
+  ) {
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: {
+        ...prev.anexo5,
+        comportamentales: prev.anexo5.comportamentales.map((c) =>
+          c.competenciaId === competenciaId ? { ...c, [campo]: valor } : c
+        ),
+      },
+    }));
+  }
+
+  function cambiarPlantilla(plantilla: PlantillaAnexo5) {
+    setEstado((prev) => ({
+      ...prev,
+      anexo5: { ...prev.anexo5, plantilla },
+    }));
+  }
+
+  function handleImprimir() {
+    setVista("preview");
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  }
+
+  function handleDescargarJSON() {
+    const json = exportarAnexo5JSON(anexo5);
+    descargarArchivo(
+      json,
+      `anexo-5-concertacion-${anexo5.datosGenerales.anioEscolar}.json`,
+      "application/json;charset=utf-8"
+    );
+  }
+
+  function handleRestablecer() {
+    if (
+      window.confirm(
+        "¿Deseas limpiar el borrador local del Anexo 5 y las evidencias guardadas en este navegador?"
+      )
+    ) {
+      setEstado(limpiarEstadoLocal());
+    }
+  }
+
+  const esDosColumnas = anexo5.plantilla === "guia-31-2-col";
+
+  // Agrupar contribuciones por área para la tabla oficial con rowSpan
+  const areasOrdenadas: AreaGestionDocente[] = [
+    "Académica",
+    "Administrativa",
+    "Comunitaria",
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Barra superior de acciones (no se imprime) */}
+      <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Anexo 5 · Resumen de competencias, contribuciones, criterios y evidencias
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Concertación inicial del docente (Decreto 1278). Guardado automático en tu navegador.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setVista("editor")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                vista === "editor"
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FileEdit className="h-3.5 w-3.5" />
+              Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista("preview")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                vista === "preview"
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Vista previa oficial
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleImprimir}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Imprimir / PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDescargarJSON}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            JSON
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRestablecer}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-700"
+            title="Restablecer borrador local"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Estado de validación normativa */}
+      <div
+        className={`no-print rounded-xl border p-4 text-sm ${
+          validacion.valido
+            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+            : "border-amber-200 bg-amber-50 text-amber-950"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold">
+            {validacion.valido ? (
+              <>
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                Anexo 5 cumple las reglas del Decreto 1278 (70 % ponderación, 8 contribuciones y 3 comportamentales).
+              </>
+            ) : (
+              <>
+                <AlertCircle className="h-5 w-5 text-amber-600" />
+                Pendientes de concertación: Ponderación {validacion.ponderacion.suma}/70 % ·
+                Contribuciones {validacion.contribucionesCompletas}/8 · Comportamentales{" "}
+                {validacion.comportamentalesSeleccionadas}/3.
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium text-slate-600">Plantilla:</span>
+            <select
+              value={anexo5.plantilla}
+              onChange={(e) =>
+                cambiarPlantilla(e.target.value as PlantillaAnexo5)
+              }
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800"
+            >
+              <option value="men-vigente-1-col">
+                MEN vigente (1 columna · Directiva 26/2010)
+              </option>
+              <option value="guia-31-2-col">
+                Guía 31 histórica (2 columnas de valoración)
+              </option>
+            </select>
+          </div>
+        </div>
+        {!validacion.valido && validacion.errores.length > 0 && (
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">
+            {validacion.errores.slice(0, 5).map((err, i) => (
+              <li key={i}>{err}</li>
+            ))}
+            {validacion.errores.length > 5 && (
+              <li>...y {validacion.errores.length - 5} pendiente(s) adicional(es).</li>
+            )}
+          </ul>
+        )}
+      </div>
+
+      {/* MODO EDITOR */}
+      {vista === "editor" && (
+        <div className="no-print space-y-6">
+          {/* 1. Datos generales */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-base font-semibold text-slate-900">
+              1. Datos del establecimiento, evaluado y evaluador
+            </h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-600">
+                  Establecimiento Educativo
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.establecimientoEducativo}
+                  onChange={(e) =>
+                    actualizarDatosGenerales(
+                      "establecimientoEducativo",
+                      e.target.value
+                    )
+                  }
+                  placeholder="Ej: Institución Educativa José María Campos Serrano"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Código DANE
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.codigoDane}
+                  onChange={(e) =>
+                    actualizarDatosGenerales("codigoDane", e.target.value)
+                  }
+                  placeholder="Ej: 120011000000"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Nombre completo del evaluado (Docente)
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.nombreEvaluado}
+                  onChange={(e) =>
+                    actualizarDatosGenerales("nombreEvaluado", e.target.value)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Cédula del evaluado (CC)
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.cedulaEvaluado}
+                  onChange={(e) =>
+                    actualizarDatosGenerales("cedulaEvaluado", e.target.value)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Año escolar
+                </label>
+                <input
+                  type="number"
+                  min={2002}
+                  max={2100}
+                  value={anexo5.datosGenerales.anioEscolar}
+                  onChange={(e) =>
+                    actualizarDatosGenerales(
+                      "anioEscolar",
+                      Number(e.target.value) || new Date().getFullYear()
+                    )
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Nombre completo del evaluador (Rector/Director)
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.nombreEvaluador}
+                  onChange={(e) =>
+                    actualizarDatosGenerales("nombreEvaluador", e.target.value)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  Cédula del evaluador (CC)
+                </label>
+                <input
+                  type="text"
+                  value={anexo5.datosGenerales.cedulaEvaluador}
+                  onChange={(e) =>
+                    actualizarDatosGenerales("cedulaEvaluador", e.target.value)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600">
+                    Ciudad
+                  </label>
+                  <input
+                    type="text"
+                    value={anexo5.datosGenerales.ciudad}
+                    onChange={(e) =>
+                      actualizarDatosGenerales("ciudad", e.target.value)
+                    }
+                    placeholder="Ej: Aguachica"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600">
+                    Fecha concertación
+                  </label>
+                  <input
+                    type="date"
+                    value={anexo5.datosGenerales.fechaConcertacion}
+                    onChange={(e) =>
+                      actualizarDatosGenerales(
+                        "fechaConcertacion",
+                        e.target.value
+                      )
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Ponderación de áreas (debe sumar 70 %) */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  2. Ponderación de áreas de gestión (debe sumar 70 %)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Distribuye el 70 % de competencias funcionales entre Académica, Administrativa y Comunitaria según lo concertado con el rector.
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                  validacion.ponderacion.valida
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-red-100 text-red-800"
+                }`}
+              >
+                Total: {validacion.ponderacion.suma} % / 70 %
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {areasOrdenadas.map((area) => (
+                <div
+                  key={area}
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                >
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Gestión {area} (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={70}
+                    step={1}
+                    value={anexo5.ponderaciones[area]}
+                    onChange={(e) =>
+                      actualizarPonderacion(area, Number(e.target.value))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* 3. Las 8 contribuciones funcionales */}
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                3. Contribuciones individuales por competencia funcional (8 obligatorias)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Fórmula Guía 31: <strong>Verbo activo + Objeto + Condición de calidad</strong>. Puedes aplicar una sugerencia editable del banco y ajustarla a tu contexto.
+              </p>
+            </div>
+
+            {anexo5.contribuciones.map((contrib, index) => {
+              const compOficial = COMPETENCIAS_FUNCIONALES_DOCENTE.find(
+                (c) => c.id === contrib.competenciaId
+              );
+              const sugerencias = obtenerSugerenciasPorCompetencia(
+                contrib.competenciaId
+              );
+              const abierto = !!glosarioAbierto[contrib.competenciaId];
+
+              return (
+                <article
+                  key={contrib.competenciaId}
+                  id={contrib.competenciaId}
+                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                        {index + 1}. Gestión {contrib.area} (
+                        {anexo5.ponderaciones[contrib.area]} %)
+                      </span>
+                      <h3 className="mt-1.5 text-base font-bold text-slate-900">
+                        {contrib.competenciaNombre}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGlosarioAbierto((prev) => ({
+                          ...prev,
+                          [contrib.competenciaId]: !prev[contrib.competenciaId],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      {abierto ? (
+                        <>
+                          Ocultar Anexo 1 <ChevronUp className="h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          Ver definición (Anexo 1){" "}
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {abierto && compOficial && (
+                    <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-slate-700">
+                      <p className="font-medium text-slate-900">
+                        {compOficial.definicion}
+                      </p>
+                      <ul className="mt-2 list-disc space-y-1 pl-4">
+                        {compOficial.actuacionesIntencionales.map((a, i) => (
+                          <li key={i}>{a}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Banco de sugerencias */}
+                  {sugerencias.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                        <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+                        Sugerencias editables:
+                      </span>
+                      {sugerencias.map((sug, i) => (
+                        <button
+                          key={sug.id}
+                          type="button"
+                          onClick={() =>
+                            aplicarSugerencia(contrib.competenciaId, sug.id)
+                          }
+                          title={sug.notaOrigen}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                            sug.origen === "guia-31-oficial"
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                          }`}
+                        >
+                          {sug.origen === "guia-31-oficial"
+                            ? "Ejemplo oficial Guía 31"
+                            : `Sugerencia ${i + 1}: ${sug.verbo}...`}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-4 grid gap-4 lg:grid-cols-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Contribución individual *
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={contrib.contribucion}
+                        onChange={(e) =>
+                          actualizarContribucion(
+                            contrib.competenciaId,
+                            "contribucion",
+                            e.target.value
+                          )
+                        }
+                        placeholder="Verbo + objeto + condición de calidad..."
+                        className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Criterios de evaluación (2 a 3 recomendados)
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={contrib.criterios}
+                        onChange={(e) =>
+                          actualizarContribucion(
+                            contrib.competenciaId,
+                            "criterios",
+                            e.target.value
+                          )
+                        }
+                        placeholder="1) Criterio cuantitativo o cualitativo...&#10;2) ..."
+                        className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                      />
+                    </div>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          {esDosColumnas
+                            ? "Evidencias primera valoración"
+                            : "Evidencias previstas"}
+                        </label>
+                        <textarea
+                          rows={esDosColumnas ? 2 : 4}
+                          value={contrib.evidenciasPrevistas}
+                          onChange={(e) =>
+                            actualizarContribucion(
+                              contrib.competenciaId,
+                              "evidenciasPrevistas",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Documentos o testimonios esperados..."
+                          className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                        />
+                      </div>
+                      {esDosColumnas && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700">
+                            Evidencias segunda valoración
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={contrib.evidenciasSegundaValoracion ?? ""}
+                            onChange={(e) =>
+                              actualizarContribucion(
+                                contrib.competenciaId,
+                                "evidenciasSegundaValoracion",
+                                e.target.value
+                              )
+                            }
+                            placeholder="Evidencias de cierre..."
+                            className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+
+          {/* 4. Competencias comportamentales (exactamente 3 de 7) */}
+          <section
+            id="comportamentales"
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  4. Competencias comportamentales (30 %) — Selecciona exactamente 3 de 7
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Marca las 3 competencias concertadas con el evaluador y define sus evidencias previstas.
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  anexo5.comportamentales.length === 3
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {anexo5.comportamentales.length} / 3 seleccionadas
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {COMPETENCIAS_COMPORTAMENTALES.map((comp) => {
+                const seleccionada = anexo5.comportamentales.find(
+                  (c) => c.competenciaId === comp.id
+                );
+                const deshabilitada =
+                  !seleccionada && anexo5.comportamentales.length >= 3;
+
+                return (
+                  <div
+                    key={comp.id}
+                    className={`rounded-lg border p-3.5 transition ${
+                      seleccionada
+                        ? "border-purple-300 bg-purple-50/40"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={!!seleccionada}
+                        disabled={deshabilitada}
+                        onChange={() =>
+                          alternarComportamental(comp.id, comp.nombre)
+                        }
+                        className="mt-1 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-500 disabled:opacity-40"
+                      />
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">
+                          {comp.nombre}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">
+                          {comp.definicion}
+                        </p>
+                      </div>
+                    </label>
+
+                    {seleccionada && (
+                      <div className="mt-3 space-y-2 pl-6">
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700">
+                            {esDosColumnas
+                              ? "Evidencias primera valoración"
+                              : "Evidencias previstas"}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={seleccionada.evidenciasPrevistas}
+                            onChange={(e) =>
+                              actualizarComportamental(
+                                comp.id,
+                                "evidenciasPrevistas",
+                                e.target.value
+                              )
+                            }
+                            placeholder="Ej: Encuesta a padres/estudiantes, actas de trabajo en equipo..."
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                          />
+                        </div>
+                        {esDosColumnas && (
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700">
+                              Evidencias segunda valoración
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={
+                                seleccionada.evidenciasSegundaValoracion ?? ""
+                              }
+                              onChange={(e) =>
+                                actualizarComportamental(
+                                  comp.id,
+                                  "evidenciasSegundaValoracion",
+                                  e.target.value
+                                )
+                              }
+                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* VISTA PREVIA OFICIAL (Y FORMATO DE IMPRESIÓN) */}
+      <section
+        className={`print-container rounded-xl border border-slate-300 bg-white p-6 shadow-xs ${
+          vista === "editor" ? "print-only" : "block"
+        }`}
+      >
+        <div className="border-b-2 border-slate-800 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div>
+              <p className="font-bold uppercase text-slate-900">
+                República de Colombia
+              </p>
+              <p>Ministerio de Educación Nacional</p>
+            </div>
+            <div className="text-right">
+              <p className="font-bold uppercase text-slate-900">
+                Evaluación Anual de Desempeño Laboral
+              </p>
+              <p>Docentes y Directivos Docentes · Decreto Ley 1278 de 2002</p>
+            </div>
+          </div>
+          <h2 className="mt-3 text-center text-base font-bold uppercase tracking-wide text-slate-900">
+            Anexo 5. Resumen Competencias, Contribuciones, Criterios y Evidencias — Docente
+          </h2>
+          {(anexo5.datosGenerales.establecimientoEducativo ||
+            anexo5.datosGenerales.codigoDane) && (
+            <p className="mt-1 text-center text-xs text-slate-700">
+              {anexo5.datosGenerales.establecimientoEducativo || "Establecimiento educativo"}
+              {anexo5.datosGenerales.codigoDane
+                ? ` · Código DANE: ${anexo5.datosGenerales.codigoDane}`
+                : ""}
+              {` · Año escolar: ${anexo5.datosGenerales.anioEscolar}`}
+            </p>
+          )}
+        </div>
+
+        {/* Tabla Competencias Funcionales */}
+        <h3 className="mt-4 text-center text-xs font-bold uppercase tracking-wider text-slate-800">
+          Competencias Funcionales (70 %)
+        </h3>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full border-collapse border border-slate-400 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-left text-slate-900">
+                <th className="border border-slate-400 px-2 py-1.5" colSpan={2}>
+                  Área de gestión
+                </th>
+                <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                  Competencia
+                </th>
+                <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                  Contribución individual
+                </th>
+                <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                  Criterios de evaluación
+                </th>
+                {esDosColumnas ? (
+                  <>
+                    <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                      Evidencias primera valoración
+                    </th>
+                    <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                      Evidencias segunda valoración
+                    </th>
+                  </>
+                ) : (
+                  <th className="border border-slate-400 px-2 py-1.5" rowSpan={2}>
+                    Evidencias
+                  </th>
+                )}
+              </tr>
+              <tr className="bg-slate-100 text-left text-slate-900">
+                <th className="border border-slate-400 px-2 py-1">Área</th>
+                <th className="border border-slate-400 px-2 py-1 text-center">%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {areasOrdenadas.map((area) => {
+                const filas = anexo5.contribuciones.filter(
+                  (c) => c.area === area
+                );
+                return filas.map((fila, idx) => (
+                  <tr key={fila.competenciaId}>
+                    {idx === 0 && (
+                      <>
+                        <td
+                          rowSpan={filas.length}
+                          className="border border-slate-400 px-2 py-2 font-semibold align-middle"
+                        >
+                          {area}
+                        </td>
+                        <td
+                          rowSpan={filas.length}
+                          className="border border-slate-400 px-2 py-2 text-center font-semibold align-middle"
+                        >
+                          {anexo5.ponderaciones[area]} %
+                        </td>
+                      </>
+                    )}
+                    <td className="border border-slate-400 px-2 py-2 font-medium">
+                      {fila.competenciaNombre}
+                    </td>
+                    <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                      {fila.contribucion || "—"}
+                    </td>
+                    <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                      {fila.criterios || "—"}
+                    </td>
+                    <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                      {fila.evidenciasPrevistas || "—"}
+                    </td>
+                    {esDosColumnas && (
+                      <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                        {fila.evidenciasSegundaValoracion || "—"}
+                      </td>
+                    )}
+                  </tr>
+                ));
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Tabla Competencias Comportamentales */}
+        <h3 className="mt-5 text-center text-xs font-bold uppercase tracking-wider text-slate-800">
+          Competencias Comportamentales (30 %)
+        </h3>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full border-collapse border border-slate-400 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-left text-slate-900">
+                <th className="w-1/3 border border-slate-400 px-2 py-1.5">
+                  Competencia
+                </th>
+                {esDosColumnas ? (
+                  <>
+                    <th className="border border-slate-400 px-2 py-1.5">
+                      Evidencias primera valoración
+                    </th>
+                    <th className="border border-slate-400 px-2 py-1.5">
+                      Evidencias segunda valoración
+                    </th>
+                  </>
+                ) : (
+                  <th className="border border-slate-400 px-2 py-1.5">
+                    Evidencias
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {[0, 1, 2].map((slot) => {
+                const comp = anexo5.comportamentales[slot];
+                return (
+                  <tr key={slot}>
+                    <td className="border border-slate-400 px-2 py-2 font-medium">
+                      {comp?.competenciaNombre || "— (Pendiente seleccionar)"}
+                    </td>
+                    <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                      {comp?.evidenciasPrevistas || "—"}
+                    </td>
+                    {esDosColumnas && (
+                      <td className="border border-slate-400 px-2 py-2 whitespace-pre-wrap">
+                        {comp?.evidenciasSegundaValoracion || "—"}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Bloque de firmas */}
+        <div className="mt-6 grid grid-cols-2 gap-8 border-t border-slate-300 pt-4 text-xs">
+          <div>
+            <p className="font-semibold text-slate-800">
+              Nombre completo del evaluado:{" "}
+              <span className="font-normal">
+                {anexo5.datosGenerales.nombreEvaluado || "____________________________"}
+              </span>
+            </p>
+            <div className="mt-8 border-t border-slate-500 pt-1 text-slate-600">
+              Firma y número de cédula:{" "}
+              {anexo5.datosGenerales.cedulaEvaluado || "________________"}
+            </div>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-800">
+              Nombre completo del evaluador:{" "}
+              <span className="font-normal">
+                {anexo5.datosGenerales.nombreEvaluador || "____________________________"}
+              </span>
+            </p>
+            <div className="mt-8 border-t border-slate-500 pt-1 text-slate-600">
+              Firma y número de cédula:{" "}
+              {anexo5.datosGenerales.cedulaEvaluador || "________________"}
+            </div>
+          </div>
+        </div>
+        <p className="mt-4 text-xs text-slate-700">
+          <strong>Ciudad y fecha de concertación:</strong>{" "}
+          {anexo5.datosGenerales.ciudad || "________________"},{" "}
+          {formatearFechaMEN(anexo5.datosGenerales.fechaConcertacion) ||
+            "__/__/____"}
+        </p>
+      </section>
+    </div>
+  );
+}
