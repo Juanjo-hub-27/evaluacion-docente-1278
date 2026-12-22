@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -18,6 +18,17 @@ import {
   COMPETENCIAS_FUNCIONALES_DOCENTE,
 } from "@/data/anexo1-glosario";
 import { obtenerSugerenciasPorCompetencia } from "@/data/contribuciones-sugeridas";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  CloudSyncBanner,
+  type EstadoNube,
+} from "@/components/CloudSyncBanner";
+import {
+  cargarEvaluacionDesdeNube,
+  guardarAnexo5EnNube,
+  subirEstadoLocalANube,
+} from "@/lib/supabase/cloud-sync";
+import { tieneDatosLocalesSignificativos } from "@/lib/supabase/storage-paths";
 import {
   cargarEstadoLocal,
   crearEstadoInicial,
@@ -37,6 +48,7 @@ import {
 } from "@/lib/validaciones";
 
 export default function Anexo5Page() {
+  const { supabase, user } = useAuth();
   const [estado, setEstado] = useState<EstadoEvaluacionLocal>(() =>
     crearEstadoInicial()
   );
@@ -45,6 +57,11 @@ export default function Anexo5Page() {
   const [glosarioAbierto, setGlosarioAbierto] = useState<Record<string, boolean>>(
     {}
   );
+  const [estadoNube, setEstadoNube] = useState<EstadoNube>("local");
+  const [errorNube, setErrorNube] = useState<string | null>(null);
+  const [nubeVaciaConLocal, setNubeVaciaConLocal] = useState(false);
+  const nubeListaRef = useRef(false);
+  const omitirAutoGuardadoRef = useRef(false);
 
   useEffect(() => {
     setEstado(cargarEstadoLocal());
@@ -56,6 +73,104 @@ export default function Anexo5Page() {
       guardarEstadoLocal(estado);
     }
   }, [estado, cargado]);
+
+  // Cargar evaluación desde Supabase cuando hay sesión activa
+  useEffect(() => {
+    if (!supabase || !user) {
+      nubeListaRef.current = false;
+      setEstadoNube("local");
+      setErrorNube(null);
+      setNubeVaciaConLocal(false);
+      return;
+    }
+
+    let activo = true;
+    nubeListaRef.current = false;
+    setEstadoNube("cargando");
+    setErrorNube(null);
+
+    cargarEvaluacionDesdeNube(supabase, user.id)
+      .then((res) => {
+        if (!activo) return;
+        if (res.estado) {
+          omitirAutoGuardadoRef.current = true;
+          setEstado(res.estado);
+          guardarEstadoLocal(res.estado);
+          setNubeVaciaConLocal(false);
+          setEstadoNube("guardado");
+        } else {
+          const localActual = cargarEstadoLocal();
+          setNubeVaciaConLocal(tieneDatosLocalesSignificativos(localActual));
+          setEstadoNube("guardado");
+        }
+        nubeListaRef.current = true;
+      })
+      .catch((err: unknown) => {
+        if (!activo) return;
+        nubeListaRef.current = true;
+        setEstadoNube("error");
+        setErrorNube(
+          err instanceof Error ? err.message : "Error cargando datos de la nube."
+        );
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [supabase, user]);
+
+  const guardarEnNubeAhora = useCallback(async () => {
+    if (!supabase || !user) return;
+    setEstadoNube("guardando");
+    setErrorNube(null);
+    try {
+      await guardarAnexo5EnNube(supabase, user.id, estado.anexo5);
+      setNubeVaciaConLocal(false);
+      setEstadoNube("guardado");
+    } catch (err: unknown) {
+      setEstadoNube("error");
+      setErrorNube(
+        err instanceof Error ? err.message : "No se pudo guardar en la nube."
+      );
+    }
+  }, [supabase, user, estado.anexo5]);
+
+  const handleSubirLocal = useCallback(async () => {
+    if (!supabase || !user) return;
+    setEstadoNube("guardando");
+    setErrorNube(null);
+    try {
+      const { evidencias } = await subirEstadoLocalANube(
+        supabase,
+        user.id,
+        estado
+      );
+      omitirAutoGuardadoRef.current = true;
+      setEstado((prev) => ({ ...prev, evidencias }));
+      setNubeVaciaConLocal(false);
+      setEstadoNube("guardado");
+    } catch (err: unknown) {
+      setEstadoNube("error");
+      setErrorNube(
+        err instanceof Error ? err.message : "No se pudo subir el borrador local."
+      );
+    }
+  }, [supabase, user, estado]);
+
+  // Guardado automático en la nube con debounce al editar el Anexo 5
+  useEffect(() => {
+    if (!supabase || !user || !cargado || !nubeListaRef.current) return;
+    if (omitirAutoGuardadoRef.current) {
+      omitirAutoGuardadoRef.current = false;
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      guardarEnNubeAhora();
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [estado.anexo5, supabase, user, cargado, guardarEnNubeAhora]);
 
   const { anexo5 } = estado;
   const validacion = useMemo(() => validarAnexo5(anexo5), [anexo5]);
@@ -234,6 +349,15 @@ export default function Anexo5Page() {
 
   return (
     <div className="space-y-6">
+      <CloudSyncBanner
+        userEmail={user?.email ?? null}
+        estadoNube={estadoNube}
+        mensajeError={errorNube}
+        mostrarSubirLocal={nubeVaciaConLocal}
+        onGuardarAhora={guardarEnNubeAhora}
+        onSubirLocal={handleSubirLocal}
+      />
+
       {/* Barra superior de acciones (no se imprime) */}
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

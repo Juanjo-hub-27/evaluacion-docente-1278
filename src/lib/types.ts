@@ -100,6 +100,10 @@ export interface EvidenciaAnexo2 {
   competenciasSoportadas: string[]; // IDs de competencias funcionales o comportamentales
   firma: string;
   observaciones: string;
+  archivoStoragePath?: string | null;
+  archivoNombreOriginal?: string | null;
+  archivoMime?: string | null;
+  archivoSizeBytes?: number | null;
 }
 
 export interface EstadoEvaluacionLocal {

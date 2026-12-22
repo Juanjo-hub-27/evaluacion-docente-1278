@@ -7,25 +7,62 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Cloud,
+  CloudOff,
   FolderKanban,
   Info,
   Scale,
   AlertCircle,
 } from "lucide-react";
-import { cargarEstadoLocal, crearEstadoInicial } from "@/lib/storage";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  cargarEstadoLocal,
+  crearEstadoInicial,
+  guardarEstadoLocal,
+} from "@/lib/storage";
+import { cargarEvaluacionDesdeNube } from "@/lib/supabase/cloud-sync";
 import { calcularCobertura, validarAnexo5 } from "@/lib/validaciones";
 import type { EstadoEvaluacionLocal } from "@/lib/types";
 
 export default function HomePage() {
+  const { supabase, user } = useAuth();
   const [estado, setEstado] = useState<EstadoEvaluacionLocal>(() =>
     crearEstadoInicial()
   );
   const [cargado, setCargado] = useState(false);
+  const [origenNube, setOrigenNube] = useState(false);
 
   useEffect(() => {
-    setEstado(cargarEstadoLocal());
+    const local = cargarEstadoLocal();
+    setEstado(local);
     setCargado(true);
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setOrigenNube(false);
+      return;
+    }
+    let activo = true;
+    cargarEvaluacionDesdeNube(supabase, user.id)
+      .then((res) => {
+        if (!activo) return;
+        if (res.estado) {
+          setEstado(res.estado);
+          guardarEstadoLocal(res.estado);
+          setOrigenNube(true);
+        } else {
+          setOrigenNube(false);
+        }
+      })
+      .catch(() => {
+        if (!activo) return;
+        setOrigenNube(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [supabase, user]);
 
   const validacion = validarAnexo5(estado.anexo5);
   const cobertura = calcularCobertura(estado.anexo5, estado.evidencias);
@@ -78,11 +115,29 @@ export default function HomePage() {
           <h2 id="progreso-heading" className="text-lg font-semibold text-slate-900">
             Estado actual de tu evaluación {estado.anexo5.datosGenerales.anioEscolar}
           </h2>
-          <span className="text-xs text-slate-500">
-            {cargado
-              ? "Datos guardados localmente en este navegador"
-              : "Cargando progreso local..."}
-          </span>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-slate-500">
+              {user && origenNube ? (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-emerald-600" />
+                  Datos sincronizados en la nube ({user.email})
+                </>
+              ) : cargado ? (
+                <>
+                  <CloudOff className="h-3.5 w-3.5 text-slate-400" />
+                  Datos guardados localmente en este navegador
+                </>
+              ) : (
+                "Cargando progreso..."
+              )}
+            </span>
+            <Link
+              href="/cuenta"
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              {user ? "Gestionar cuenta" : "Conectar cuenta en la nube"}
+            </Link>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

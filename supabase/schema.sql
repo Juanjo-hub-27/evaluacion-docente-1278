@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Esquema relacional multiusuario para la App de Evaluación Anual de Desempeño
 -- Docente — Decreto Ley 1278 de 2002 (Colombia) / Guía Metodológica 31 (MEN)
--- Compatible con PostgreSQL en Supabase + Row Level Security (RLS)
+-- Compatible con PostgreSQL en Supabase + Row Level Security (RLS) + Storage
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -33,6 +33,12 @@ create table if not exists public.periodos_anuales (
   docente_id uuid not null references public.perfiles (id) on delete cascade,
   evaluador_id uuid references public.perfiles (id) on delete set null,
   establecimiento_id uuid references public.establecimientos (id) on delete set null,
+  establecimiento_nombre text,
+  codigo_dane text,
+  nombre_evaluado text,
+  cedula_evaluado text,
+  nombre_evaluador text,
+  cedula_evaluador text,
   anio_escolar integer not null check (anio_escolar between 2002 and 2100),
   ciudad text,
   fecha_concertacion date,
@@ -60,7 +66,10 @@ create table if not exists public.contribuciones (
   periodo_id uuid not null references public.periodos_anuales (id) on delete cascade,
   competencia_id text not null,
   area text not null check (area in ('Académica', 'Administrativa', 'Comunitaria')),
-  texto text not null,
+  texto text not null default '',
+  criterios_texto text not null default '',
+  evidencias_previstas_texto text not null default '',
+  evidencias_segunda_valoracion_texto text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (periodo_id, competencia_id)
@@ -88,8 +97,8 @@ create table if not exists public.comportamentales_seleccionadas (
   id uuid primary key default gen_random_uuid(),
   periodo_id uuid not null references public.periodos_anuales (id) on delete cascade,
   competencia_id text not null,
-  evidencias_previstas text,
-  evidencias_segunda_valoracion text,
+  evidencias_previstas text not null default '',
+  evidencias_segunda_valoracion text not null default '',
   unique (periodo_id, competencia_id)
 );
 
@@ -103,6 +112,9 @@ create table if not exists public.evidencias (
   nombre text not null,
   descripcion_o_enlace text,
   archivo_storage_path text,
+  archivo_nombre_original text,
+  archivo_mime text,
+  archivo_size_bytes bigint,
   competencias_soportadas text[] not null default '{}',
   firma text,
   observaciones text,
@@ -141,6 +153,37 @@ create index if not exists idx_periodos_evaluador on public.periodos_anuales (ev
 create index if not exists idx_evidencias_periodo on public.evidencias (periodo_id, numero_folio);
 
 -- ============================================================================
+-- TRIGGER AUTOMÁTICO DE PERFIL AL REGISTRARSE EN AUTH.USERS
+-- ============================================================================
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.perfiles (id, nombre_completo, rol)
+  values (
+    new.id,
+    coalesce(
+      nullif(trim(new.raw_user_meta_data ->> 'nombre_completo'), ''),
+      split_part(coalesce(new.email, 'docente'), '@', 1),
+      'Docente'
+    ),
+    'docente'
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- Cada docente controla exclusivamente sus propios periodos y evidencias.
 -- El evaluador asignado a un periodo puede leer los datos de sus evaluados.
@@ -163,13 +206,14 @@ create or replace function public.es_propietario_o_evaluador(p_periodo_id uuid)
 returns boolean
 language sql
 security definer
+set search_path = public
 stable
 as $$
   select exists (
     select 1
     from public.periodos_anuales pa
     where pa.id = p_periodo_id
-      and (pa.docente_id = auth.uid() or pa.evaluador_id = auth.uid())
+      and (pa.docente_id = (select auth.uid()) or pa.evaluador_id = (select auth.uid()))
   );
 $$;
 
@@ -177,50 +221,55 @@ create or replace function public.es_propietario_periodo(p_periodo_id uuid)
 returns boolean
 language sql
 security definer
+set search_path = public
 stable
 as $$
   select exists (
     select 1
     from public.periodos_anuales pa
     where pa.id = p_periodo_id
-      and pa.docente_id = auth.uid()
+      and pa.docente_id = (select auth.uid())
   );
 $$;
 
--- Establecimientos: lectura pública para usuarios autenticados
+-- Establecimientos: lectura e inserción para usuarios autenticados
 create policy "establecimientos_select_auth"
   on public.establecimientos for select
   to authenticated using (true);
 
+create policy "establecimientos_insert_auth"
+  on public.establecimientos for insert
+  to authenticated with check (true);
+
 -- Perfiles: cada usuario ve y edita su propio perfil
 create policy "perfiles_select_own"
   on public.perfiles for select
-  to authenticated using (id = auth.uid());
+  to authenticated using (id = (select auth.uid()));
 
 create policy "perfiles_update_own"
   on public.perfiles for update
-  to authenticated using (id = auth.uid()) with check (id = auth.uid());
+  to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
 create policy "perfiles_insert_own"
   on public.perfiles for insert
-  to authenticated with check (id = auth.uid());
+  to authenticated with check (id = (select auth.uid()));
 
 -- Periodos anuales: docente CRUD propio; evaluador asignado lectura
 create policy "periodos_select_docente_o_evaluador"
   on public.periodos_anuales for select
-  to authenticated using (docente_id = auth.uid() or evaluador_id = auth.uid());
+  to authenticated using (docente_id = (select auth.uid()) or evaluador_id = (select auth.uid()));
 
 create policy "periodos_insert_docente"
   on public.periodos_anuales for insert
-  to authenticated with check (docente_id = auth.uid());
+  to authenticated with check (docente_id = (select auth.uid()));
 
 create policy "periodos_update_docente"
   on public.periodos_anuales for update
-  to authenticated using (docente_id = auth.uid()) with check (docente_id = auth.uid());
+  to authenticated using (docente_id = (select auth.uid())) with check (docente_id = (select auth.uid()));
 
 create policy "periodos_delete_docente"
   on public.periodos_anuales for delete
-  to authenticated using (docente_id = auth.uid());
+  to authenticated using (docente_id = (select auth.uid()));
 
 -- Ponderaciones de área
 create policy "ponderaciones_select"
@@ -335,13 +384,13 @@ create policy "valoraciones_write_evaluador"
   using (
     exists (
       select 1 from public.periodos_anuales pa
-      where pa.id = periodo_id and pa.evaluador_id = auth.uid()
+      where pa.id = periodo_id and pa.evaluador_id = (select auth.uid())
     )
   )
   with check (
     exists (
       select 1 from public.periodos_anuales pa
-      where pa.id = periodo_id and pa.evaluador_id = auth.uid()
+      where pa.id = periodo_id and pa.evaluador_id = (select auth.uid())
     )
   );
 
@@ -355,3 +404,50 @@ create policy "planes_desarrollo_write_docente_o_evaluador"
   to authenticated
   using (public.es_propietario_o_evaluador(periodo_id))
   with check (public.es_propietario_o_evaluador(periodo_id));
+
+-- ============================================================================
+-- STORAGE PRIVADO: BUCKET DE EVIDENCIAS (máx. 20 MB por archivo)
+-- Cada usuario solo puede leer, subir, actualizar y borrar dentro de <auth.uid()>/...
+-- ============================================================================
+
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('evidencias', 'evidencias', false, 20971520)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit;
+
+create policy "evidencias_storage_select_own"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'evidencias'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy "evidencias_storage_insert_own"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'evidencias'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy "evidencias_storage_update_own"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'evidencias'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'evidencias'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy "evidencias_storage_delete_own"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'evidencias'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
