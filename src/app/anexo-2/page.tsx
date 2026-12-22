@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
   Download,
+  ExternalLink,
   FolderPlus,
+  Paperclip,
   Printer,
   Trash2,
 } from "lucide-react";
@@ -15,6 +18,25 @@ import {
   COMPETENCIAS_FUNCIONALES_DOCENTE,
   obtenerNombreOficialAnexo5,
 } from "@/data/anexo1-glosario";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  CloudSyncBanner,
+  type EstadoNube,
+} from "@/components/CloudSyncBanner";
+import {
+  cargarEvaluacionDesdeNube,
+  eliminarArchivoEvidencia,
+  guardarAnexo5EnNube,
+  obtenerUrlFirmadaEvidencia,
+  sincronizarEvidenciasEnNube,
+  subirArchivoEvidencia,
+  subirEstadoLocalANube,
+} from "@/lib/supabase/cloud-sync";
+import {
+  formatearTamanoArchivo,
+  tieneDatosLocalesSignificativos,
+  validarArchivoEvidencia,
+} from "@/lib/supabase/storage-paths";
 import {
   cargarEstadoLocal,
   crearEstadoInicial,
@@ -35,10 +57,15 @@ import {
 } from "@/lib/validaciones";
 
 export default function Anexo2Page() {
+  const { supabase, user } = useAuth();
   const [estado, setEstado] = useState<EstadoEvaluacionLocal>(() =>
     crearEstadoInicial()
   );
   const [cargado, setCargado] = useState(false);
+  const [periodoId, setPeriodoId] = useState<string | null>(null);
+  const [estadoNube, setEstadoNube] = useState<EstadoNube>("local");
+  const [errorNube, setErrorNube] = useState<string | null>(null);
+  const [nubeVaciaConLocal, setNubeVaciaConLocal] = useState(false);
 
   // Campos del formulario de nueva evidencia
   const [fechaIncorporacion, setFechaIncorporacion] = useState(() =>
@@ -52,7 +79,15 @@ export default function Anexo2Page() {
   >([]);
   const [firma, setFirma] = useState("");
   const [observaciones, setObservaciones] = useState("");
+  const [archivoSeleccionado, setArchivoSeleccionado] = useState<File | null>(
+    null
+  );
+  const [subiendoForm, setSubiendoForm] = useState(false);
+  const [abriendoArchivoId, setAbriendoArchivoId] = useState<string | null>(
+    null
+  );
   const [errorForm, setErrorForm] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setEstado(cargarEstadoLocal());
@@ -64,6 +99,117 @@ export default function Anexo2Page() {
       guardarEstadoLocal(estado);
     }
   }, [estado, cargado]);
+
+  // Cargar datos desde Supabase cuando hay sesión activa
+  useEffect(() => {
+    if (!supabase || !user) {
+      setPeriodoId(null);
+      setEstadoNube("local");
+      setErrorNube(null);
+      setNubeVaciaConLocal(false);
+      return;
+    }
+
+    let activo = true;
+    setEstadoNube("cargando");
+    setErrorNube(null);
+
+    cargarEvaluacionDesdeNube(supabase, user.id)
+      .then((res) => {
+        if (!activo) return;
+        setPeriodoId(res.periodoId);
+        if (res.estado) {
+          setEstado(res.estado);
+          guardarEstadoLocal(res.estado);
+          setNubeVaciaConLocal(false);
+        } else {
+          const localActual = cargarEstadoLocal();
+          setNubeVaciaConLocal(tieneDatosLocalesSignificativos(localActual));
+        }
+        setEstadoNube("guardado");
+      })
+      .catch((err: unknown) => {
+        if (!activo) return;
+        setEstadoNube("error");
+        setErrorNube(
+          err instanceof Error ? err.message : "Error cargando evidencias de la nube."
+        );
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [supabase, user]);
+
+  const asegurarPeriodoEnNube = useCallback(
+    async (anexo5Actual: EstadoEvaluacionLocal["anexo5"]): Promise<string> => {
+      if (!supabase || !user) {
+        throw new Error("No hay sesión activa en la nube.");
+      }
+      if (periodoId) return periodoId;
+      const { periodoId: nuevoId } = await guardarAnexo5EnNube(
+        supabase,
+        user.id,
+        anexo5Actual
+      );
+      setPeriodoId(nuevoId);
+      setNubeVaciaConLocal(false);
+      return nuevoId;
+    },
+    [supabase, user, periodoId]
+  );
+
+  const persistirEvidenciasEnNube = useCallback(
+    async (
+      evidenciasActualizadas: EvidenciaAnexo2[],
+      anexo5Actual: EstadoEvaluacionLocal["anexo5"]
+    ) => {
+      if (!supabase || !user) return;
+      setEstadoNube("guardando");
+      setErrorNube(null);
+      try {
+        const pid = await asegurarPeriodoEnNube(anexo5Actual);
+        const sincronizadas = await sincronizarEvidenciasEnNube(
+          supabase,
+          user.id,
+          pid,
+          evidenciasActualizadas
+        );
+        setEstado((prev) => ({ ...prev, evidencias: sincronizadas }));
+        setEstadoNube("guardado");
+      } catch (err: unknown) {
+        setEstadoNube("error");
+        setErrorNube(
+          err instanceof Error
+            ? err.message
+            : "No se pudo sincronizar el Anexo 2 en la nube."
+        );
+      }
+    },
+    [supabase, user, asegurarPeriodoEnNube]
+  );
+
+  const handleSubirLocal = useCallback(async () => {
+    if (!supabase || !user) return;
+    setEstadoNube("guardando");
+    setErrorNube(null);
+    try {
+      const { periodoId: pid, evidencias } = await subirEstadoLocalANube(
+        supabase,
+        user.id,
+        estado
+      );
+      setPeriodoId(pid);
+      setEstado((prev) => ({ ...prev, evidencias }));
+      setNubeVaciaConLocal(false);
+      setEstadoNube("guardado");
+    } catch (err: unknown) {
+      setEstadoNube("error");
+      setErrorNube(
+        err instanceof Error ? err.message : "No se pudieron subir los datos locales."
+      );
+    }
+  }, [supabase, user, estado]);
 
   const mapaNombresCompetencias = useMemo(() => {
     const mapa: Record<string, string> = {};
@@ -92,7 +238,7 @@ export default function Anexo2Page() {
     );
   }
 
-  function handleAgregarEvidencia(e: React.FormEvent) {
+  async function handleAgregarEvidencia(e: React.FormEvent) {
     e.preventDefault();
     if (!nombre.trim()) {
       setErrorForm("Escribe el nombre de la evidencia antes de registrarla.");
@@ -105,45 +251,148 @@ export default function Anexo2Page() {
       return;
     }
 
-    const nueva: EvidenciaAnexo2 = {
-      id:
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `ev-${Date.now()}`,
-      numeroFolio: estado.evidencias.length + 1,
-      fechaIncorporacion,
-      tipo,
-      nombre: nombre.trim(),
-      descripcionOEnlace: descripcionOEnlace.trim(),
-      competenciasSoportadas,
-      firma: firma.trim(),
-      observaciones: observaciones.trim(),
-    };
+    if (archivoSeleccionado) {
+      const val = validarArchivoEvidencia(archivoSeleccionado);
+      if (!val.valido) {
+        setErrorForm(val.error ?? "Archivo inválido.");
+        return;
+      }
+    }
 
-    setEstado((prev) => ({
-      ...prev,
-      evidencias: renumerarFolios([...prev.evidencias, nueva]),
-    }));
-
-    setNombre("");
-    setDescripcionOEnlace("");
-    setCompetenciasSoportadas([]);
-    setObservaciones("");
     setErrorForm(null);
+    setSubiendoForm(true);
+
+    try {
+      let archivoMeta: {
+        archivoStoragePath: string | null;
+        archivoNombreOriginal: string | null;
+        archivoMime: string | null;
+        archivoSizeBytes: number | null;
+      } = {
+        archivoStoragePath: null,
+        archivoNombreOriginal: null,
+        archivoMime: null,
+        archivoSizeBytes: null,
+      };
+
+      if (archivoSeleccionado && supabase && user) {
+        const pid = await asegurarPeriodoEnNube(estado.anexo5);
+        const subido = await subirArchivoEvidencia(
+          supabase,
+          user.id,
+          pid,
+          archivoSeleccionado
+        );
+        archivoMeta = {
+          archivoStoragePath: subido.path,
+          archivoNombreOriginal: subido.nombreOriginal,
+          archivoMime: subido.mime,
+          archivoSizeBytes: subido.sizeBytes,
+        };
+      }
+
+      const nueva: EvidenciaAnexo2 = {
+        id:
+          typeof crypto !== "undefined" &&
+          typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : "ev-" + Date.now(),
+        numeroFolio: estado.evidencias.length + 1,
+        fechaIncorporacion,
+        tipo,
+        nombre: nombre.trim(),
+        descripcionOEnlace: descripcionOEnlace.trim(),
+        competenciasSoportadas,
+        firma: firma.trim(),
+        observaciones: observaciones.trim(),
+        ...archivoMeta,
+      };
+
+      const siguientes = renumerarFolios([...estado.evidencias, nueva]);
+      setEstado((prev) => ({
+        ...prev,
+        evidencias: siguientes,
+      }));
+
+      if (supabase && user) {
+        await persistirEvidenciasEnNube(siguientes, estado.anexo5);
+      }
+
+      // Limpiar formulario
+      setNombre("");
+      setDescripcionOEnlace("");
+      setCompetenciasSoportadas([]);
+      setObservaciones("");
+      setArchivoSeleccionado(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      setErrorForm(null);
+    } catch (err: unknown) {
+      setErrorForm(
+        err instanceof Error
+          ? err.message
+          : "No se pudo registrar la evidencia o subir el archivo."
+      );
+    } finally {
+      setSubiendoForm(false);
+    }
   }
 
-  function handleMover(indice: number, direccion: "arriba" | "abajo") {
+  async function handleEliminar(id: string) {
+    const objetivo = estado.evidencias.find((ev) => ev.id === id);
+    const restantes = renumerarFolios(
+      estado.evidencias.filter((ev) => ev.id !== id)
+    );
     setEstado((prev) => ({
       ...prev,
-      evidencias: moverEvidencia(prev.evidencias, indice, direccion),
+      evidencias: restantes,
     }));
+
+    if (supabase && user) {
+      if (objetivo?.archivoStoragePath) {
+        try {
+          await eliminarArchivoEvidencia(supabase, objetivo.archivoStoragePath);
+        } catch {
+          // Continuar con la eliminación del registro aunque Storage falle
+        }
+      }
+      await persistirEvidenciasEnNube(restantes, estado.anexo5);
+    }
   }
 
-  function handleEliminar(id: string) {
+  async function handleMover(indice: number, direccion: "arriba" | "abajo") {
+    const reordenadas = moverEvidencia(estado.evidencias, indice, direccion);
     setEstado((prev) => ({
       ...prev,
-      evidencias: renumerarFolios(prev.evidencias.filter((ev) => ev.id !== id)),
+      evidencias: reordenadas,
     }));
+    if (supabase && user) {
+      await persistirEvidenciasEnNube(reordenadas, estado.anexo5);
+    }
+  }
+
+  async function handleVerArchivo(ev: EvidenciaAnexo2) {
+    if (!supabase || !ev.archivoStoragePath) return;
+    setAbriendoArchivoId(ev.id);
+    setErrorNube(null);
+    try {
+      const url = await obtenerUrlFirmadaEvidencia(
+        supabase,
+        ev.archivoStoragePath,
+        3600
+      );
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: unknown) {
+      setEstadoNube("error");
+      setErrorNube(
+        err instanceof Error
+          ? err.message
+          : "No se pudo abrir el archivo adjunto."
+      );
+    } finally {
+      setAbriendoArchivoId(null);
+    }
   }
 
   function handleDescargarCSV() {
@@ -159,6 +408,17 @@ export default function Anexo2Page() {
 
   return (
     <div className="space-y-6">
+      <CloudSyncBanner
+        userEmail={user?.email ?? null}
+        estadoNube={estadoNube}
+        mensajeError={errorNube}
+        mostrarSubirLocal={nubeVaciaConLocal}
+        onGuardarAhora={() =>
+          persistirEvidenciasEnNube(estado.evidencias, estado.anexo5)
+        }
+        onSubirLocal={handleSubirLocal}
+      />
+
       {/* Encabezado y acciones */}
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -322,6 +582,55 @@ export default function Anexo2Page() {
             </div>
           </div>
 
+          {/* Archivo adjunto privado en la nube (hasta 20 MB) */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Paperclip className="h-3.5 w-3.5 text-blue-700" />
+              Archivo de soporte (PDF, imagen, Office o video corto · máx. 20 MB)
+            </label>
+            {user ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.mov,.webm"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (file) {
+                      const val = validarArchivoEvidencia(file);
+                      if (!val.valido) {
+                        setErrorForm(val.error ?? "Archivo inválido.");
+                        setArchivoSeleccionado(null);
+                        e.target.value = "";
+                        return;
+                      }
+                      setErrorForm(null);
+                    }
+                    setArchivoSeleccionado(file);
+                  }}
+                  className="block text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                />
+                {archivoSeleccionado && (
+                  <span className="text-xs text-slate-600">
+                    {archivoSeleccionado.name} (
+                    {formatearTamanoArchivo(archivoSeleccionado.size)})
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Para adjuntar archivos reales en tu carpeta privada (hasta 20 MB),{" "}
+                <Link
+                  href="/cuenta"
+                  className="font-semibold text-blue-700 hover:underline"
+                >
+                  inicia sesión en Cuenta / Nube
+                </Link>
+                . Sin sesión puedes seguir usando el campo de enlace o referencia local.
+              </p>
+            )}
+          </div>
+
           {/* Selección múltiple de competencias */}
           <div>
             <p className="text-xs font-semibold text-slate-700">
@@ -390,10 +699,13 @@ export default function Anexo2Page() {
 
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800"
+            disabled={subiendoForm}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800 disabled:opacity-60"
           >
             <FolderPlus className="h-4 w-4" />
-            Agregar a la Tabla Resumen (Anexo 2)
+            {subiendoForm
+              ? "Subiendo archivo y guardando..."
+              : "Agregar a la Tabla Resumen (Anexo 2)"}
           </button>
         </form>
       </section>
@@ -501,6 +813,30 @@ export default function Anexo2Page() {
                         <p className="mt-0.5 text-[11px] text-slate-500 break-all">
                           {ev.descripcionOEnlace}
                         </p>
+                      )}
+                      {ev.archivoStoragePath && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
+                            <Paperclip className="h-3 w-3" />
+                            {ev.archivoNombreOriginal ?? "Archivo adjunto"}
+                            {ev.archivoSizeBytes
+                              ? " (" + formatearTamanoArchivo(ev.archivoSizeBytes) + ")"
+                              : ""}
+                          </span>
+                          {user && (
+                            <button
+                              type="button"
+                              disabled={abriendoArchivoId === ev.id}
+                              onClick={() => handleVerArchivo(ev)}
+                              className="no-print inline-flex items-center gap-1 rounded border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              {abriendoArchivoId === ev.id
+                                ? "Abriendo..."
+                                : "Ver archivo"}
+                            </button>
+                          )}
+                        </div>
                       )}
                       {ev.observaciones && (
                         <p className="mt-0.5 text-[11px] italic text-slate-500">
