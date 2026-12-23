@@ -23,6 +23,7 @@ import {
 } from "@/lib/storage";
 import { cargarEvaluacionDesdeNube } from "@/lib/supabase/cloud-sync";
 import { calcularCobertura, validarAnexo5 } from "@/lib/validaciones";
+import { NOTA_SOPORTES_VINCULADOS } from "@/lib/contribuciones";
 import { calcularValoracionAnual } from "@/lib/valoracion";
 import type { EstadoEvaluacionLocal } from "@/lib/types";
 
@@ -171,7 +172,7 @@ export default function HomePage() {
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Anexo 5 · Contribuciones
+              Anexo 5 · Contribuciones completas
             </p>
             <div className="mt-2 flex items-baseline justify-between">
               <p className="text-2xl font-bold text-slate-900">
@@ -183,8 +184,10 @@ export default function HomePage() {
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {validacion.valido
-                ? "Concertación completa y lista para imprimir."
-                : "Completa las 8 contribuciones y 3 comportamentales."}
+                ? "Las 8 contribuciones tienen contribución, criterios y evidencias previstas."
+                : validacion.contribucionesIncompletas > 0
+                  ? `${validacion.contribucionesIncompletas} en borrador (falta criterios o evidencias previstas). Completa las 8 y elige 3 comportamentales.`
+                  : "Completa las 8 contribuciones (con criterios y evidencias previstas) y 3 comportamentales."}
             </p>
           </div>
 
@@ -208,7 +211,7 @@ export default function HomePage() {
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Cobertura Anexo 5 ↔ Anexo 2
+              Competencias con soporte vinculado
             </p>
             <div className="mt-2 flex items-baseline justify-between">
               <p className="text-2xl font-bold text-slate-900">
@@ -225,6 +228,9 @@ export default function HomePage() {
                 style={{ width: `${cobertura.porcentajeTotal}%` }}
               />
             </div>
+            <p className="mt-2 text-[11px] leading-snug text-slate-500">
+              {NOTA_SOPORTES_VINCULADOS}
+            </p>
           </div>
         </div>
       </section>
@@ -287,7 +293,7 @@ export default function HomePage() {
                 Anexo 2 · Tabla resumen de evidencias
               </h3>
               <p className="mt-1.5 text-sm text-slate-600">
-                Registra evidencias documentales (D) y testimoniales (T) con foliado automático consecutivo, verifica cobertura frente al Anexo 5 y exporta a PDF o CSV.
+                Registra evidencias documentales (D) y testimoniales (T) con foliado automático consecutivo, revisa qué competencias tienen al menos un soporte vinculado frente al Anexo 5 y exporta a PDF o CSV.
               </p>
             </div>
             <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-blue-700">

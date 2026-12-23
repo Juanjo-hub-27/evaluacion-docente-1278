@@ -97,10 +97,27 @@ describe("validarAnexo5", () => {
   it("falla si falta redactar una contribución funcional", () => {
     const anexo = crearAnexo5Valido();
     anexo.contribuciones[0].contribucion = "   ";
+    anexo.contribuciones[0].criterios = "";
+    anexo.contribuciones[0].evidenciasPrevistas = "";
     const res = validarAnexo5(anexo);
     assert.equal(res.valido, false);
     assert.equal(res.contribucionesCompletas, 7);
+    assert.equal(res.contribucionesSinIniciar, 1);
     assert.ok(res.errores.some((e) => e.includes("Falta redactar")));
+  });
+
+  it("no cuenta como completa una contribución sin criterios o evidencias previstas", () => {
+    const anexo = crearAnexo5Valido();
+    anexo.contribuciones[0].criterios = "  ";
+    const res = validarAnexo5(anexo);
+    assert.equal(res.valido, false);
+    assert.equal(res.contribucionesCompletas, 7);
+    assert.equal(res.contribucionesIncompletas, 1);
+    assert.ok(
+      res.errores.some(
+        (e) => e.includes("incompleta") && e.includes("falta criterios")
+      )
+    );
   });
 
   it("falla si no hay exactamente 3 competencias comportamentales", () => {

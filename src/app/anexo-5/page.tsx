@@ -49,6 +49,7 @@ import {
   formatearFechaMEN,
   validarAnexo5,
 } from "@/lib/validaciones";
+import { evaluarContribucion } from "@/lib/contribuciones";
 
 export default function Anexo5Page() {
   const { supabase, user } = useAuth();
@@ -467,20 +468,26 @@ export default function Anexo5Page() {
             {validacion.valido ? (
               <>
                 <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                Anexo 5 cumple las reglas del Decreto 1278 (70 % ponderación, 8 contribuciones y 3 comportamentales).
+                Anexo 5 cumple las reglas del Decreto 1278 (70 % ponderación, 8 contribuciones completas con criterios y evidencias previstas, y 3 comportamentales).
               </>
             ) : (
               <>
                 <AlertCircle className="h-5 w-5 text-amber-600" />
                 Pendientes de concertación: Ponderación {validacion.ponderacion.suma}/70 % ·
-                Contribuciones {validacion.contribucionesCompletas}/8 · Comportamentales{" "}
+                Contribuciones completas {validacion.contribucionesCompletas}/8
+                {validacion.contribucionesIncompletas > 0 &&
+                  ` (${validacion.contribucionesIncompletas} en borrador/incompleta${validacion.contribucionesIncompletas === 1 ? "" : "s"})`}{" "}
+                · Comportamentales{" "}
                 {validacion.comportamentalesSeleccionadas}/3.
               </>
             )}
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-medium text-slate-600">Plantilla:</span>
+            <label htmlFor="a5-plantilla" className="font-medium text-slate-600">
+              Plantilla:
+            </label>
             <select
+              id="a5-plantilla"
               value={anexo5.plantilla}
               onChange={(e) =>
                 cambiarPlantilla(e.target.value as PlantillaAnexo5)
@@ -518,10 +525,14 @@ export default function Anexo5Page() {
             </h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-establecimiento"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Establecimiento Educativo
                 </label>
                 <input
+                  id="a5-establecimiento"
                   type="text"
                   value={anexo5.datosGenerales.establecimientoEducativo}
                   onChange={(e) =>
@@ -535,10 +546,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-codigo-dane"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Código DANE
                 </label>
                 <input
+                  id="a5-codigo-dane"
                   type="text"
                   value={anexo5.datosGenerales.codigoDane}
                   onChange={(e) =>
@@ -549,10 +564,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-nombre-evaluado"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Nombre completo del evaluado (Docente)
                 </label>
                 <input
+                  id="a5-nombre-evaluado"
                   type="text"
                   value={anexo5.datosGenerales.nombreEvaluado}
                   onChange={(e) =>
@@ -562,10 +581,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-cedula-evaluado"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Cédula del evaluado (CC)
                 </label>
                 <input
+                  id="a5-cedula-evaluado"
                   type="text"
                   value={anexo5.datosGenerales.cedulaEvaluado}
                   onChange={(e) =>
@@ -575,10 +598,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-anio-escolar"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Año escolar
                 </label>
                 <input
+                  id="a5-anio-escolar"
                   type="number"
                   min={2002}
                   max={2100}
@@ -593,10 +620,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-nombre-evaluador"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Nombre completo del evaluador (Rector/Director)
                 </label>
                 <input
+                  id="a5-nombre-evaluador"
                   type="text"
                   value={anexo5.datosGenerales.nombreEvaluador}
                   onChange={(e) =>
@@ -606,10 +637,14 @@ export default function Anexo5Page() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label
+                  htmlFor="a5-cedula-evaluador"
+                  className="block text-xs font-medium text-slate-600"
+                >
                   Cédula del evaluador (CC)
                 </label>
                 <input
+                  id="a5-cedula-evaluador"
                   type="text"
                   value={anexo5.datosGenerales.cedulaEvaluador}
                   onChange={(e) =>
@@ -620,10 +655,14 @@ export default function Anexo5Page() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label
+                    htmlFor="a5-ciudad"
+                    className="block text-xs font-medium text-slate-600"
+                  >
                     Ciudad
                   </label>
                   <input
+                    id="a5-ciudad"
                     type="text"
                     value={anexo5.datosGenerales.ciudad}
                     onChange={(e) =>
@@ -634,10 +673,14 @@ export default function Anexo5Page() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label
+                    htmlFor="a5-fecha-concertacion"
+                    className="block text-xs font-medium text-slate-600"
+                  >
                     Fecha concertación
                   </label>
                   <input
+                    id="a5-fecha-concertacion"
                     type="date"
                     value={anexo5.datosGenerales.fechaConcertacion}
                     onChange={(e) =>
@@ -681,10 +724,14 @@ export default function Anexo5Page() {
                   key={area}
                   className="rounded-lg border border-slate-200 bg-slate-50 p-3"
                 >
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label
+                    htmlFor={`a5-ponderacion-${area}`}
+                    className="block text-xs font-semibold text-slate-700"
+                  >
                     Gestión {area} (%)
                   </label>
                   <input
+                    id={`a5-ponderacion-${area}`}
                     type="number"
                     min={0}
                     max={70}
@@ -708,6 +755,7 @@ export default function Anexo5Page() {
               </h2>
               <p className="text-xs text-slate-500">
                 Fórmula Guía 31: <strong>Verbo activo + Objeto + Condición de calidad</strong>. Puedes aplicar una sugerencia editable del banco y ajustarla a tu contexto.
+                Una contribución solo cuenta como <strong>completa</strong> cuando tiene diligenciados los tres campos: contribución individual, criterios de evaluación y evidencias previstas. Si aplicas una sugerencia, revísala y ajústala a tu contexto.
               </p>
             </div>
 
@@ -719,6 +767,8 @@ export default function Anexo5Page() {
                 contrib.competenciaId
               );
               const abierto = !!glosarioAbierto[contrib.competenciaId];
+              const estadoContrib = evaluarContribucion(contrib);
+              const idBase = `a5-${contrib.competenciaId}`;
 
               return (
                 <article
@@ -737,6 +787,22 @@ export default function Anexo5Page() {
                       </h3>
                     </div>
 
+                    <div className="no-print flex flex-wrap items-center gap-2">
+                      <span
+                        data-testid="estado-contribucion"
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          estadoContrib.estado === "completa"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : estadoContrib.estado === "incompleta"
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {estadoContrib.estado === "completa" && (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        {estadoContrib.etiqueta}
+                      </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -758,6 +824,7 @@ export default function Anexo5Page() {
                         </>
                       )}
                     </button>
+                    </div>
                   </div>
 
                   {abierto && compOficial && (
@@ -804,10 +871,14 @@ export default function Anexo5Page() {
 
                   <div className="mt-4 grid gap-4 lg:grid-cols-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
+                      <label
+                        htmlFor={`${idBase}-contribucion`}
+                        className="block text-xs font-semibold text-slate-700"
+                      >
                         Contribución individual *
                       </label>
                       <textarea
+                        id={`${idBase}-contribucion`}
                         rows={4}
                         value={contrib.contribucion}
                         onChange={(e) =>
@@ -822,10 +893,14 @@ export default function Anexo5Page() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Criterios de evaluación (2 a 3 recomendados)
+                      <label
+                        htmlFor={`${idBase}-criterios`}
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Criterios de evaluación (2 a 3 recomendados) *
                       </label>
                       <textarea
+                        id={`${idBase}-criterios`}
                         rows={4}
                         value={contrib.criterios}
                         onChange={(e) =>
@@ -841,12 +916,17 @@ export default function Anexo5Page() {
                     </div>
                     <div className="space-y-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`${idBase}-evidencias-previstas`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           {esDosColumnas
                             ? "Evidencias primera valoración"
-                            : "Evidencias previstas"}
+                            : "Evidencias previstas"}{" "}
+                          *
                         </label>
                         <textarea
+                          id={`${idBase}-evidencias-previstas`}
                           rows={esDosColumnas ? 2 : 4}
                           value={contrib.evidenciasPrevistas}
                           onChange={(e) =>
@@ -862,10 +942,14 @@ export default function Anexo5Page() {
                       </div>
                       {esDosColumnas && (
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700">
+                          <label
+                            htmlFor={`${idBase}-evidencias-segunda`}
+                            className="block text-xs font-semibold text-slate-700"
+                          >
                             Evidencias segunda valoración
                           </label>
                           <textarea
+                            id={`${idBase}-evidencias-segunda`}
                             rows={2}
                             value={contrib.evidenciasSegundaValoracion ?? ""}
                             onChange={(e) =>
@@ -929,8 +1013,12 @@ export default function Anexo5Page() {
                         : "border-slate-200 bg-white"
                     }`}
                   >
-                    <label className="flex cursor-pointer items-start gap-2.5">
+                    <label
+                      htmlFor={`a5-comp-${comp.id}-seleccion`}
+                      className="flex cursor-pointer items-start gap-2.5"
+                    >
                       <input
+                        id={`a5-comp-${comp.id}-seleccion`}
                         type="checkbox"
                         checked={!!seleccionada}
                         disabled={deshabilitada}
@@ -952,12 +1040,16 @@ export default function Anexo5Page() {
                     {seleccionada && (
                       <div className="mt-3 space-y-2 pl-6">
                         <div>
-                          <label className="block text-xs font-medium text-slate-700">
+                          <label
+                            htmlFor={`a5-comp-${comp.id}-evidencias-previstas`}
+                            className="block text-xs font-medium text-slate-700"
+                          >
                             {esDosColumnas
                               ? "Evidencias primera valoración"
                               : "Evidencias previstas"}
                           </label>
                           <textarea
+                            id={`a5-comp-${comp.id}-evidencias-previstas`}
                             rows={2}
                             value={seleccionada.evidenciasPrevistas}
                             onChange={(e) =>
@@ -973,10 +1065,14 @@ export default function Anexo5Page() {
                         </div>
                         {esDosColumnas && (
                           <div>
-                            <label className="block text-xs font-medium text-slate-700">
+                            <label
+                              htmlFor={`a5-comp-${comp.id}-evidencias-segunda`}
+                              className="block text-xs font-medium text-slate-700"
+                            >
                               Evidencias segunda valoración
                             </label>
                             <textarea
+                              id={`a5-comp-${comp.id}-evidencias-segunda`}
                               rows={2}
                               value={
                                 seleccionada.evidenciasSegundaValoracion ?? ""

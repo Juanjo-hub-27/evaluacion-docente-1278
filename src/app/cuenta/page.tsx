@@ -22,27 +22,12 @@ import {
   subirEstadoLocalANube,
 } from "@/lib/supabase/cloud-sync";
 import { tieneDatosLocalesSignificativos } from "@/lib/supabase/storage-paths";
+import { resumirContribuciones } from "@/lib/contribuciones";
+import {
+  translateAuthError,
+  translateAuthException,
+} from "@/lib/auth-errores";
 import type { EstadoEvaluacionLocal } from "@/lib/types";
-
-function traducirErrorAuth(mensaje: string): string {
-  const m = mensaje.toLowerCase();
-  if (m.includes("invalid login credentials")) {
-    return "Correo o contraseña incorrectos. Verifica tus datos e inténtalo nuevamente.";
-  }
-  if (m.includes("email not confirmed")) {
-    return "Tu correo aún no ha sido confirmado. Revisa tu bandeja de entrada (o carpeta de spam) y haz clic en el enlace de verificación.";
-  }
-  if (m.includes("user already registered")) {
-    return "Este correo ya está registrado. Intenta iniciar sesión en la pestaña «Iniciar sesión».";
-  }
-  if (m.includes("password should be at least")) {
-    return "La contraseña debe tener al menos 6 caracteres.";
-  }
-  if (m.includes("rate limit")) {
-    return "Se han realizado demasiados intentos seguidos. Espera unos minutos e intenta de nuevo.";
-  }
-  return mensaje;
-}
 
 export default function CuentaPage() {
   const { supabase, supabaseConfigured, user, loading, signOut } = useAuth();
@@ -83,7 +68,7 @@ export default function CuentaPage() {
         if (!activo) return;
         if (res.estado) {
           const completas = res.estado.anexo5.contribuciones.filter(
-            (c) => c.contribucion.trim().length > 0
+            (c) => resumirContribuciones([c]).completas === 1
           ).length;
           setResumenNube({
             cargando: false,
@@ -100,9 +85,7 @@ export default function CuentaPage() {
         if (!activo) return;
         setResumenNube({ cargando: false, existe: false });
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : "No se pudo consultar el estado de la nube."
+          translateAuthException(err, "No se pudo consultar el estado de la nube.")
         );
       });
 
@@ -124,15 +107,13 @@ export default function CuentaPage() {
         password,
       });
       if (error) {
-        setErrorMsg(traducirErrorAuth(error.message));
+        setErrorMsg(translateAuthError(error.message, error.code));
       } else {
         setInfoMsg("Sesión iniciada correctamente. Tus datos ya se sincronizan con la nube.");
         setPassword("");
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Error inesperado al iniciar sesión."
-      );
+      setErrorMsg(translateAuthException(err, "Error inesperado al iniciar sesión."));
     } finally {
       setEnviando(false);
     }
@@ -165,7 +146,7 @@ export default function CuentaPage() {
         },
       });
       if (error) {
-        setErrorMsg(traducirErrorAuth(error.message));
+        setErrorMsg(translateAuthError(error.message, error.code));
       } else if (!data.session) {
         setInfoMsg(
           "Cuenta creada. Revisa tu correo electrónico y abre el enlace de confirmación para activar tu sesión."
@@ -178,9 +159,7 @@ export default function CuentaPage() {
         setPassword("");
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Error inesperado al crear la cuenta."
-      );
+      setErrorMsg(translateAuthException(err, "Error inesperado al crear la cuenta."));
     } finally {
       setEnviando(false);
     }
@@ -207,7 +186,7 @@ export default function CuentaPage() {
       setEstadoLocal(actualizado);
 
       const completas = actualizado.anexo5.contribuciones.filter(
-        (c) => c.contribucion.trim().length > 0
+        (c) => resumirContribuciones([c]).completas === 1
       ).length;
       setResumenNube({
         cargando: false,
@@ -221,9 +200,7 @@ export default function CuentaPage() {
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "No se pudieron subir los datos locales a la nube."
+        translateAuthException(err, "No se pudieron subir los datos locales a la nube.")
       );
     } finally {
       setSincronizando(false);
@@ -255,9 +232,7 @@ export default function CuentaPage() {
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "No se pudo descargar la copia desde la nube."
+        translateAuthException(err, "No se pudo descargar la copia desde la nube.")
       );
     } finally {
       setSincronizando(false);
@@ -267,7 +242,12 @@ export default function CuentaPage() {
   async function handleCerrarSesion() {
     setErrorMsg(null);
     setInfoMsg(null);
-    await signOut();
+    try {
+      await signOut();
+    } catch (err) {
+      setErrorMsg(translateAuthException(err, "No se pudo cerrar la sesión. Inténtalo de nuevo."));
+      return;
+    }
     setInfoMsg(
       "Sesión cerrada. La aplicación sigue funcionando en modo local en este navegador."
     );
@@ -394,10 +374,14 @@ export default function CuentaPage() {
           {modoAuth === "login" ? (
             <form onSubmit={handleIniciarSesion} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="cuenta-login-correo"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Correo electrónico
                 </label>
                 <input
+                  id="cuenta-login-correo"
                   type="email"
                   required
                   value={email}
@@ -407,10 +391,14 @@ export default function CuentaPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="cuenta-login-contrasena"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Contraseña
                 </label>
                 <input
+                  id="cuenta-login-contrasena"
                   type="password"
                   required
                   minLength={6}
@@ -432,10 +420,14 @@ export default function CuentaPage() {
           ) : (
             <form onSubmit={handleCrearCuenta} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="cuenta-nombre-completo"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Nombre completo
                 </label>
                 <input
+                  id="cuenta-nombre-completo"
                   type="text"
                   required
                   value={nombreCompleto}
@@ -445,10 +437,14 @@ export default function CuentaPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="cuenta-registro-correo"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Correo electrónico
                 </label>
                 <input
+                  id="cuenta-registro-correo"
                   type="email"
                   required
                   value={email}
@@ -458,10 +454,14 @@ export default function CuentaPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="cuenta-registro-contrasena"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Contraseña (mínimo 6 caracteres)
                 </label>
                 <input
+                  id="cuenta-registro-contrasena"
                   type="password"
                   required
                   minLength={6}
