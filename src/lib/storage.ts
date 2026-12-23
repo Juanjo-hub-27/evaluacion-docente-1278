@@ -3,12 +3,15 @@ import {
   obtenerNombreOficialAnexo5,
 } from "@/data/anexo1-glosario";
 import type {
+  AccionPlanDesarrollo,
   AreaGestionDocente,
   EstadoAnexo5,
   EstadoEvaluacionLocal,
   EvidenciaAnexo2,
+  ValoracionFinal,
 } from "@/lib/types";
 import { renumerarFolios } from "@/lib/validaciones";
+import { crearValoracionInicial } from "@/lib/valoracion";
 
 export const STORAGE_KEY = "decreto-1278-evaluacion-v1";
 
@@ -53,6 +56,8 @@ export function crearEstadoInicial(): EstadoEvaluacionLocal {
     version: 1,
     anexo5: crearAnexo5Inicial(),
     evidencias: [],
+    valoracion: crearValoracionInicial(),
+    planDesarrollo: [],
   };
 }
 
@@ -67,6 +72,9 @@ export function cargarEstadoLocal(): EstadoEvaluacionLocal {
     if (!parsed || !parsed.anexo5) return crearEstadoInicial();
 
     const base = crearEstadoInicial();
+    const valoracionBase = crearValoracionInicial();
+    const valoracionParsed = parsed.valoracion as Partial<ValoracionFinal> | undefined;
+
     return {
       version: 1,
       anexo5: {
@@ -91,6 +99,25 @@ export function cargarEstadoLocal(): EstadoEvaluacionLocal {
       },
       evidencias: Array.isArray(parsed.evidencias)
         ? renumerarFolios(parsed.evidencias as EvidenciaAnexo2[])
+        : [],
+      valoracion: {
+        calificaciones:
+          valoracionParsed &&
+          typeof valoracionParsed.calificaciones === "object" &&
+          valoracionParsed.calificaciones !== null
+            ? { ...valoracionParsed.calificaciones }
+            : valoracionBase.calificaciones,
+        observacionesEvaluador:
+          typeof valoracionParsed?.observacionesEvaluador === "string"
+            ? valoracionParsed.observacionesEvaluador
+            : "",
+        fechaNotificacion:
+          typeof valoracionParsed?.fechaNotificacion === "string"
+            ? valoracionParsed.fechaNotificacion
+            : "",
+      },
+      planDesarrollo: Array.isArray(parsed.planDesarrollo)
+        ? (parsed.planDesarrollo as AccionPlanDesarrollo[])
         : [],
     };
   } catch {
@@ -131,6 +158,23 @@ export function descargarArchivo(
 ): void {
   if (typeof window === "undefined") return;
   const blob = new Blob([contenido], { type: tipoMime });
+  descargarBlob(blob, nombreArchivo);
+}
+
+export function descargarBinario(
+  bytes: Uint8Array,
+  nombreArchivo: string,
+  tipoMime: string
+): void {
+  if (typeof window === "undefined") return;
+  const copia = new Uint8Array(bytes.byteLength);
+  copia.set(bytes);
+  const blob = new Blob([copia.buffer], { type: tipoMime });
+  descargarBlob(blob, nombreArchivo);
+}
+
+export function descargarBlob(blob: Blob, nombreArchivo: string): void {
+  if (typeof window === "undefined") return;
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
   enlace.href = url;

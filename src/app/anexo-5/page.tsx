@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   FileEdit,
+  FileText,
   Printer,
   RotateCcw,
   Sparkles,
@@ -33,6 +34,7 @@ import {
   cargarEstadoLocal,
   crearEstadoInicial,
   descargarArchivo,
+  descargarBinario,
   guardarEstadoLocal,
   limpiarEstadoLocal,
 } from "@/lib/storage";
@@ -41,6 +43,7 @@ import type {
   EstadoEvaluacionLocal,
   PlantillaAnexo5,
 } from "@/lib/types";
+import { DOCX_MIME, generarDocxAnexo5 } from "@/lib/exportacion/word";
 import {
   exportarAnexo5JSON,
   formatearFechaMEN,
@@ -54,6 +57,7 @@ export default function Anexo5Page() {
   );
   const [cargado, setCargado] = useState(false);
   const [vista, setVista] = useState<"editor" | "preview">("editor");
+  const [exportandoWord, setExportandoWord] = useState(false);
   const [glosarioAbierto, setGlosarioAbierto] = useState<Record<string, boolean>>(
     {}
   );
@@ -319,6 +323,20 @@ export default function Anexo5Page() {
     }, 150);
   }
 
+  async function handleDescargarWord() {
+    setExportandoWord(true);
+    try {
+      const bytes = await generarDocxAnexo5(anexo5);
+      descargarBinario(
+        bytes,
+        `anexo-5-concertacion-${anexo5.datosGenerales.anioEscolar}.docx`,
+        DOCX_MIME
+      );
+    } finally {
+      setExportandoWord(false);
+    }
+  }
+
   function handleDescargarJSON() {
     const json = exportarAnexo5JSON(anexo5);
     descargarArchivo(
@@ -404,6 +422,16 @@ export default function Anexo5Page() {
           >
             <Printer className="h-3.5 w-3.5" />
             Imprimir / PDF
+          </button>
+
+          <button
+            type="button"
+            disabled={exportandoWord}
+            onClick={handleDescargarWord}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-60"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            {exportandoWord ? "Generando..." : "Word (.docx)"}
           </button>
 
           <button

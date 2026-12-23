@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Award,
   BookOpen,
   ClipboardCheck,
   Cloud,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: "/anexo-1", label: "Anexo 1 · Glosario", icon: BookOpen },
   { href: "/anexo-5", label: "Anexo 5 · Concertación", icon: ClipboardCheck },
   { href: "/anexo-2", label: "Anexo 2 · Evidencias", icon: FolderKanban },
+  { href: "/valoracion", label: "Valoración y cierre", icon: Award },
 ];
 
 export function Navbar() {

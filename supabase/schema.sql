@@ -132,6 +132,7 @@ create table if not exists public.valoraciones_finales (
   escala text check (escala in ('Sobresaliente', 'Satisfactorio', 'No satisfactorio')),
   observaciones_evaluador text,
   fecha_notificacion date,
+  calificaciones_detalle jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -373,26 +374,16 @@ create policy "evidencias_write_docente"
   using (public.es_propietario_periodo(periodo_id))
   with check (public.es_propietario_periodo(periodo_id));
 
--- Valoraciones finales (lectura docente y evaluador; escritura evaluador asignado)
+-- Valoraciones finales (lectura y escritura para docente propietario o evaluador asignado)
 create policy "valoraciones_select"
   on public.valoraciones_finales for select
   to authenticated using (public.es_propietario_o_evaluador(periodo_id));
 
-create policy "valoraciones_write_evaluador"
+create policy "valoraciones_write_docente_o_evaluador"
   on public.valoraciones_finales for all
   to authenticated
-  using (
-    exists (
-      select 1 from public.periodos_anuales pa
-      where pa.id = periodo_id and pa.evaluador_id = (select auth.uid())
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.periodos_anuales pa
-      where pa.id = periodo_id and pa.evaluador_id = (select auth.uid())
-    )
-  );
+  using (public.es_propietario_o_evaluador(periodo_id))
+  with check (public.es_propietario_o_evaluador(periodo_id));
 
 -- Planes de desarrollo
 create policy "planes_desarrollo_select"
