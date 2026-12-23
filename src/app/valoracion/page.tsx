@@ -746,6 +746,7 @@ export default function ValoracionPage() {
                           <td className="px-3 py-3 text-center">
                             <input
                               type="number"
+                              aria-label={`Calificación (1 a 100) de ${det.nombre}`}
                               min={1}
                               max={100}
                               step="0.5"
@@ -779,10 +780,14 @@ export default function ValoracionPage() {
             </h2>
             <div className="grid gap-4 md:grid-cols-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="val-fecha-de-notificacion"
+                  className="block text-xs font-semibold text-slate-700"
+                >
                   Fecha de notificación
                 </label>
                 <input
+                  id="val-fecha-de-notificacion"
                   type="date"
                   value={valoracion.fechaNotificacion}
                   onChange={(e) =>
@@ -792,10 +797,14 @@ export default function ValoracionPage() {
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="val-observaciones-y-retroalimentacion-del-ev"
+                  className="block text-xs font-semibold text-slate-700"
+                >
                   Observaciones y retroalimentación del evaluador
                 </label>
                 <textarea
+                  id="val-observaciones-y-retroalimentacion-del-ev"
                   rows={3}
                   placeholder="Registra fortalezas destacadas, acuerdos de cierre anual y observaciones de notificación..."
                   value={valoracion.observacionesEvaluador}
@@ -861,10 +870,14 @@ export default function ValoracionPage() {
 
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`val-plan-${accion.id}-competencia-asociada`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           Competencia asociada
                         </label>
                         <select
+                          id={`val-plan-${accion.id}-competencia-asociada`}
                           value={accion.competenciaId}
                           onChange={(e) =>
                             actualizarAccionPlan(
@@ -884,10 +897,14 @@ export default function ValoracionPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`val-plan-${accion.id}-fecha-de-seguimiento`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           Fecha de seguimiento
                         </label>
                         <input
+                          id={`val-plan-${accion.id}-fecha-de-seguimiento`}
                           type="date"
                           value={accion.fechaSeguimiento}
                           onChange={(e) =>
@@ -902,10 +919,14 @@ export default function ValoracionPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`val-plan-${accion.id}-fortalezas-identificadas`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           Fortalezas identificadas
                         </label>
                         <textarea
+                          id={`val-plan-${accion.id}-fortalezas-identificadas`}
                           rows={2}
                           placeholder="Aspectos sobresalientes evidenciados durante el año..."
                           value={accion.fortalezas}
@@ -921,10 +942,14 @@ export default function ValoracionPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`val-plan-${accion.id}-oportunidades-de-mejoramiento`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           Oportunidades de mejoramiento
                         </label>
                         <textarea
+                          id={`val-plan-${accion.id}-oportunidades-de-mejoramiento`}
                           rows={2}
                           placeholder="Aspectos por fortalecer en el próximo periodo..."
                           value={accion.oportunidadesMejoramiento}
@@ -940,10 +965,14 @@ export default function ValoracionPage() {
                       </div>
 
                       <div className="md:col-span-2">
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label
+                          htmlFor={`val-plan-${accion.id}-acciones-concretas-de-desarrollo`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
                           Acciones concretas de desarrollo
                         </label>
                         <textarea
+                          id={`val-plan-${accion.id}-acciones-concretas-de-desarrollo`}
                           rows={2}
                           placeholder="Ej.: Participar en formación en evaluación formativa, diseñar rúbricas por periodo y socializar resultados en reunión de área."
                           value={accion.accionesDesarrollo}
@@ -1242,6 +1271,7 @@ function FragmentArea({
             <td className="px-3 py-3 text-center">
               <input
                 type="number"
+                aria-label={`Calificación (1 a 100) de ${det.nombre}`}
                 min={1}
                 max={100}
                 step="0.5"

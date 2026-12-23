@@ -170,7 +170,12 @@ export interface ResultadoValidacionPonderacion {
 export interface ResultadoValidacionAnexo5 {
   valido: boolean;
   ponderacion: ResultadoValidacionPonderacion;
+  /** Contribuciones con los 3 campos obligatorios diligenciados. */
   contribucionesCompletas: number;
+  /** Contribuciones con algún campo diligenciado pero a las que les falta otro (borrador). */
+  contribucionesIncompletas: number;
+  /** Contribuciones sin ningún campo diligenciado. */
+  contribucionesSinIniciar: number;
   totalContribucionesRequeridas: number;
   comportamentalesSeleccionadas: number;
   totalComportamentalesRequeridas: number;

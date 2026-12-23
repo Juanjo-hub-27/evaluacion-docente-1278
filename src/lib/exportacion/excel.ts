@@ -9,6 +9,7 @@ import type {
   EstadoEvaluacionLocal,
   EvidenciaAnexo2,
 } from "@/lib/types";
+import { NOTA_SOPORTES_VINCULADOS } from "@/lib/contribuciones";
 import {
   calcularCobertura,
   formatearFechaMEN,
@@ -185,15 +186,15 @@ export async function generarXlsxAnexo2(
   });
 
   // Hoja 2: Resumen Cobertura
-  const hoja2 = workbook.addWorksheet("Resumen Cobertura", {
+  const hoja2 = workbook.addWorksheet("Soportes vinculados", {
     views: [{ state: "frozen", ySplit: 5 }],
   });
   const cobertura = calcularCobertura(anexo5, ordenadas);
 
   agregarTituloHoja(
     hoja2,
-    "RESUMEN DE COBERTURA — CRUCE ANEXO 5 ↔ ANEXO 2",
-    `Funcionales cubiertas: ${cobertura.funcionalesCubiertas}/${cobertura.totalFuncionales} · Comportamentales cubiertas: ${cobertura.comportamentalesCubiertas}/${cobertura.totalComportamentales} · Cobertura global: ${cobertura.porcentajeTotal} %`,
+    "COMPETENCIAS CON SOPORTE VINCULADO — CRUCE ANEXO 5 ↔ ANEXO 2",
+    `Funcionales con al menos un soporte vinculado: ${cobertura.funcionalesCubiertas}/${cobertura.totalFuncionales} · Comportamentales con al menos un soporte vinculado: ${cobertura.comportamentalesCubiertas}/${cobertura.totalComportamentales} · Porcentaje con al menos un soporte vinculado: ${cobertura.porcentajeTotal} %. ${NOTA_SOPORTES_VINCULADOS}`,
     6
   );
 
@@ -223,7 +224,7 @@ export async function generarXlsxAnexo2(
       det.nombre,
       det.cantidadEvidencias,
       det.folios.length > 0 ? det.folios.map((f) => `#${f}`).join(", ") : "—",
-      det.cubierta ? "Cubierta" : "Pendiente",
+      det.cubierta ? "Con soporte vinculado" : "Sin soporte vinculado",
     ]);
     estilizarFilaDatos(row, idx % 2 === 1);
     row.getCell(4).alignment = { horizontal: "center", vertical: "top" };

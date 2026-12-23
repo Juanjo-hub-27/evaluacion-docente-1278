@@ -1,4 +1,8 @@
 import {
+  ETIQUETAS_CAMPOS_CONTRIBUCION,
+  evaluarContribucion,
+} from "@/lib/contribuciones";
+import {
   COMPETENCIAS_COMPORTAMENTALES,
   COMPETENCIAS_FUNCIONALES_DOCENTE,
   obtenerNombreOficialAnexo5,
@@ -101,6 +105,8 @@ export function validarAnexo5(anexo5: EstadoAnexo5): ResultadoValidacionAnexo5 {
   // Validar contribuciones funcionales (8 exactas, únicas, oficiales)
   const idsVistos = new Set<string>();
   let contribucionesCompletas = 0;
+  let contribucionesIncompletas = 0;
+  let contribucionesSinIniciar = 0;
 
   if (anexo5.contribuciones.length !== TOTAL_CONTRIBUCIONES_DOCENTE) {
     errores.push(
@@ -123,23 +129,22 @@ export function validarAnexo5(anexo5: EstadoAnexo5): ResultadoValidacionAnexo5 {
     }
     idsVistos.add(c.competenciaId);
 
-    const tieneContribucion = c.contribucion.trim().length > 0;
-    const tieneCriterios = c.criterios.trim().length > 0;
-    const tieneEvidencias = c.evidenciasPrevistas.trim().length > 0;
+    // Una contribución solo cuenta como completa si tiene los 3 campos
+    // obligatorios: contribución individual, criterios y evidencias previstas.
+    const evaluacion = evaluarContribucion(c);
 
-    if (tieneContribucion) {
+    if (evaluacion.completa) {
       contribucionesCompletas += 1;
-      if (!tieneCriterios) {
-        advertencias.push(
-          `Faltan criterios de evaluación en "${c.competenciaNombre}".`
-        );
-      }
-      if (!tieneEvidencias) {
-        advertencias.push(
-          `Faltan evidencias previstas en "${c.competenciaNombre}".`
-        );
-      }
+    } else if (evaluacion.estado === "incompleta") {
+      contribucionesIncompletas += 1;
+      const faltan = evaluacion.faltantes.map(
+        (campo) => ETIQUETAS_CAMPOS_CONTRIBUCION[campo]
+      );
+      errores.push(
+        `La contribución de "${c.competenciaNombre}" está incompleta (borrador): falta ${faltan.join(" / ")}.`
+      );
     } else {
+      contribucionesSinIniciar += 1;
       errores.push(
         `Falta redactar la contribución individual para "${c.competenciaNombre}".`
       );
@@ -189,6 +194,8 @@ export function validarAnexo5(anexo5: EstadoAnexo5): ResultadoValidacionAnexo5 {
     valido: errores.length === 0,
     ponderacion,
     contribucionesCompletas,
+    contribucionesIncompletas,
+    contribucionesSinIniciar,
     totalContribucionesRequeridas: TOTAL_CONTRIBUCIONES_DOCENTE,
     comportamentalesSeleccionadas: compIdsVistos.size,
     totalComportamentalesRequeridas: TOTAL_COMPORTAMENTALES_SELECCIONADAS,
