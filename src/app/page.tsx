@@ -17,10 +17,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import {
-  cargarEstadoLocal,
   crearEstadoInicial,
   guardarEstadoLocal,
 } from "@/lib/storage";
+import { useCargarEstadoPorAmbito } from "@/lib/use-ambito-local";
 import { cargarEvaluacionDesdeNube } from "@/lib/supabase/cloud-sync";
 import { calcularCobertura, validarAnexo5 } from "@/lib/validaciones";
 import { NOTA_SOPORTES_VINCULADOS } from "@/lib/contribuciones";
@@ -35,11 +35,9 @@ export default function HomePage() {
   const [cargado, setCargado] = useState(false);
   const [origenNube, setOrigenNube] = useState(false);
 
-  useEffect(() => {
-    const local = cargarEstadoLocal();
-    setEstado(local);
-    setCargado(true);
-  }, []);
+  useCargarEstadoPorAmbito(setEstado, setCargado, () => {
+    setOrigenNube(false);
+  });
 
   useEffect(() => {
     if (!supabase || !user) {
