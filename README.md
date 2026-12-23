@@ -113,3 +113,25 @@ npm run build
 - **Fase 4:** Cierre anual completo: rol de evaluador/rector, calificación final opcional, Plan de Desarrollo Personal y Profesional, y descarga del expediente consolidado.
 
 Más detalles en [`docs/plan-arquitectura.md`](./docs/plan-arquitectura.md).
+
+---
+
+## Versión Android (PWA + APK)
+
+La aplicación funciona también en teléfonos y tabletas **Android** conectada a la misma base de datos en la nube (Supabase), con todos los módulos activos (Anexos 1, 2 y 5, Valoración y cierre, carga de evidencias y exportación a Word/Excel).
+
+### Opción 1: Instalar como PWA desde Chrome (más rápida)
+1. Abre [https://evaluacion-docente-1278.vercel.app](https://evaluacion-docente-1278.vercel.app) en **Google Chrome** en tu celular Android.
+2. Toca el menú **⋮** (esquina superior derecha) y selecciona **«Instalar aplicación»** (o entra a la sección **Cuenta / Nube** y pulsa **«Instalar en Android»** si aparece el botón).
+3. Se agregará el ícono **Eval 1278** en tu pantalla de inicio y se abrirá a pantalla completa como una app nativa.
+
+### Opción 2: Descargar e instalar el archivo `.apk` (Capacitor)
+Cada actualización en `main` compila automáticamente el instalador Android mediante GitHub Actions:
+1. Ve a la pestaña **Actions** del repositorio → flujo **Build Android APK**.
+2. Abre la ejecución más reciente en verde y descarga el archivo comprimido **`evaluacion-docente-1278-apk`** en la sección *Artifacts*.
+3. Descomprime el archivo `evaluacion-docente-1278.apk` en tu celular Android y ábrelo para instalarlo (Android pedirá habilitar *«Instalar aplicaciones desconocidas»* para tu navegador o gestor de archivos la primera vez).
+
+### Sincronización local de Capacitor (desarrollo)
+```bash
+npm run cap:sync
+```

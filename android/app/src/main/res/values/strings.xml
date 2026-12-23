@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Evaluación Docente 1278</string>
+    <string name="title_activity_main">Evaluación Docente 1278</string>
+    <string name="package_name">co.edu.evaluaciondocente1278.app</string>
+    <string name="custom_url_scheme">co.edu.evaluaciondocente1278.app</string>
+</resources>

@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   UserPlus,
 } from "lucide-react";
+import { AndroidInstallCard } from "@/components/AndroidInstallCard";
 import { useAuth } from "@/components/AuthProvider";
 import { cargarEstadoLocal, guardarEstadoLocal } from "@/lib/storage";
 import {
@@ -586,6 +587,8 @@ export default function CuentaPage() {
           </div>
         </section>
       )}
+
+      <AndroidInstallCard />
     </div>
   );
 }
