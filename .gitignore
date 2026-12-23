@@ -31,3 +31,12 @@ next-env.d.ts
 *.pem
 .vscode/
 .idea/
+
+# Android / Capacitor build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+*.apk
+*.aab
