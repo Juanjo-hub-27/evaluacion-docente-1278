@@ -109,7 +109,7 @@ npm run build
 
 - **Fase 1 (completada):** Base Next.js + TypeScript + Tailwind CSS, Anexo 1 oficial, Anexo 5 interactivo e imprimible, Anexo 2 con foliado automático y cobertura, esquema Supabase con RLS y pruebas unitarias.
 - **Fase 2 (actual):** Autenticación multiusuario con Supabase Auth, sincronización en la nube de Anexos 5 y 2, migración de datos locales y carga privada de archivos de evidencias (hasta 20 MB) con enlaces firmados temporales.
-- **Fase 3:** Exportación nativa a Word (`.docx`) y PDF consolidado del expediente completo (Anexo 5 + Anexo 2 + evidencias).
+- **Fase 3 (implementada):** Módulo `/valoracion` con calificación única anual (Directiva Ministerial 26 de 2010: 70 % funcionales + 30 % comportamentales y escala oficial), Plan de Desarrollo Personal y Profesional con sincronización en Supabase (`valoraciones_finales` y `planes_desarrollo`), y exportación descargable real a **Word (`.docx`)** y **Excel (`.xlsx`)** para Anexo 5, Anexo 2 y Valoración Final.
 - **Fase 4:** Cierre anual completo: rol de evaluador/rector, calificación final opcional, Plan de Desarrollo Personal y Profesional, y descarga del expediente consolidado.
 
 Más detalles en [`docs/plan-arquitectura.md`](./docs/plan-arquitectura.md).
