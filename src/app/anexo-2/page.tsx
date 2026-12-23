@@ -21,6 +21,7 @@ import {
   obtenerNombreOficialAnexo5,
 } from "@/data/anexo1-glosario";
 import { useAuth } from "@/components/AuthProvider";
+import { useCargarEstadoPorAmbito } from "@/lib/use-ambito-local";
 import {
   CloudSyncBanner,
   type EstadoNube,
@@ -95,16 +96,21 @@ export default function Anexo2Page() {
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    setEstado(cargarEstadoLocal());
-    setCargado(true);
-  }, []);
+  const { ambito, ambitoCargado } = useCargarEstadoPorAmbito(
+    setEstado,
+    setCargado,
+    () => {
+      setPeriodoId(null);
+      setNubeVaciaConLocal(false);
+    }
+  );
+  const ambitoVigente = ambito !== undefined && ambitoCargado === ambito;
 
   useEffect(() => {
-    if (cargado) {
+    if (cargado && ambitoVigente) {
       guardarEstadoLocal(estado);
     }
-  }, [estado, cargado]);
+  }, [estado, cargado, ambitoVigente]);
 
   // Cargar datos desde Supabase cuando hay sesión activa
   useEffect(() => {

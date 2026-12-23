@@ -20,6 +20,7 @@ import {
 } from "@/data/anexo1-glosario";
 import { obtenerSugerenciasPorCompetencia } from "@/data/contribuciones-sugeridas";
 import { useAuth } from "@/components/AuthProvider";
+import { useCargarEstadoPorAmbito } from "@/lib/use-ambito-local";
 import {
   CloudSyncBanner,
   type EstadoNube,
@@ -68,16 +69,21 @@ export default function Anexo5Page() {
   const nubeListaRef = useRef(false);
   const omitirAutoGuardadoRef = useRef(false);
 
-  useEffect(() => {
-    setEstado(cargarEstadoLocal());
-    setCargado(true);
-  }, []);
+  const { ambito, ambitoCargado } = useCargarEstadoPorAmbito(
+    setEstado,
+    setCargado,
+    () => {
+      nubeListaRef.current = false;
+      setNubeVaciaConLocal(false);
+    }
+  );
+  const ambitoVigente = ambito !== undefined && ambitoCargado === ambito;
 
   useEffect(() => {
-    if (cargado) {
+    if (cargado && ambitoVigente) {
       guardarEstadoLocal(estado);
     }
-  }, [estado, cargado]);
+  }, [estado, cargado, ambitoVigente]);
 
   // Cargar evaluación desde Supabase cuando hay sesión activa
   useEffect(() => {
@@ -165,6 +171,8 @@ export default function Anexo5Page() {
   // Guardado automático en la nube con debounce al editar el Anexo 5
   useEffect(() => {
     if (!supabase || !user || !cargado || !nubeListaRef.current) return;
+    // No autoguardar en la nube si el estado en memoria aún no corresponde a este usuario.
+    if (!ambitoVigente) return;
     if (omitirAutoGuardadoRef.current) {
       omitirAutoGuardadoRef.current = false;
       return;
@@ -175,7 +183,7 @@ export default function Anexo5Page() {
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [estado.anexo5, supabase, user, cargado, guardarEnNubeAhora]);
+  }, [estado.anexo5, supabase, user, cargado, guardarEnNubeAhora, ambitoVigente]);
 
   const { anexo5 } = estado;
   const validacion = useMemo(() => validarAnexo5(anexo5), [anexo5]);

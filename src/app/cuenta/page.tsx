@@ -16,7 +16,12 @@ import {
 } from "lucide-react";
 import { AndroidInstallCard } from "@/components/AndroidInstallCard";
 import { useAuth } from "@/components/AuthProvider";
-import { cargarEstadoLocal, guardarEstadoLocal } from "@/lib/storage";
+import {
+  cargarEstadoLocal,
+  estadoProvieneDeBorradorAnonimo,
+  guardarEstadoLocal,
+} from "@/lib/storage";
+import { useAmbitoLocal } from "@/lib/use-ambito-local";
 import {
   cargarEvaluacionDesdeNube,
   subirEstadoLocalANube,
@@ -50,9 +55,13 @@ export default function CuentaPage() {
   }>({ cargando: false, existe: false });
   const [sincronizando, setSincronizando] = useState(false);
 
+  const ambito = useAmbitoLocal();
+
+  // Recargar el estado local cada vez que cambia el usuario o la sesión.
   useEffect(() => {
+    if (ambito === undefined) return;
     setEstadoLocal(cargarEstadoLocal());
-  }, []);
+  }, [ambito, user]);
 
   useEffect(() => {
     if (!supabase || !user) {
@@ -248,13 +257,18 @@ export default function CuentaPage() {
       setErrorMsg(translateAuthException(err, "No se pudo cerrar la sesión. Inténtalo de nuevo."));
       return;
     }
+    setEstadoLocal(cargarEstadoLocal());
     setInfoMsg(
-      "Sesión cerrada. La aplicación sigue funcionando en modo local en este navegador."
+      "Se cerraron la sesión y la copia local de este navegador por privacidad. Tu expediente sigue guardado en la nube."
     );
   }
 
-  const hayDatosLocales = estadoLocal
-    ? tieneDatosLocalesSignificativos(estadoLocal)
+  // Solo se ofrecen datos locales propios del usuario o un borrador anónimo sin
+  // dueño; nunca datos pertenecientes a otro usuario.
+  const hayDatosLocales =
+    Boolean(user) && estadoLocal !== null && tieneDatosLocalesSignificativos(estadoLocal);
+  const datosVienenDeBorradorAnonimo = user
+    ? estadoProvieneDeBorradorAnonimo(user.id)
     : false;
 
   const nombreUsuario =
@@ -540,7 +554,9 @@ export default function CuentaPage() {
               <p className="mt-1 text-xs text-slate-600">
                 Aún no tienes evaluaciones guardadas en tu cuenta en la nube.
                 {hayDatosLocales
-                  ? " Detectamos datos guardados en este navegador: puedes subirlos ahora con un clic."
+                  ? datosVienenDeBorradorAnonimo
+                    ? " Detectamos un borrador creado en este navegador sin iniciar sesión: puedes subirlo ahora con un clic."
+                    : " Detectamos datos guardados en este navegador: puedes subirlos ahora con un clic."
                   : " Comienza en el Anexo 5 y tus cambios se guardarán automáticamente."}
               </p>
             )}

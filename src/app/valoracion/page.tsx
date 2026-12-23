@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { useCargarEstadoPorAmbito } from "@/lib/use-ambito-local";
 import {
   CloudSyncBanner,
   type EstadoNube,
@@ -114,17 +115,24 @@ export default function ValoracionPage() {
   const nubeListaRef = useRef(false);
   const ultimoHashGuardadoRef = useRef<string>("");
 
-  // Cargar estado local al montar
-  useEffect(() => {
-    setEstado(cargarEstadoLocal());
-    setCargado(true);
-  }, []);
+  // Cargar estado local del ámbito actual (anónimo o usuario) y recargar al cambiar de usuario
+  const { ambito, ambitoCargado } = useCargarEstadoPorAmbito(
+    setEstado,
+    setCargado,
+    () => {
+      nubeListaRef.current = false;
+      setPeriodoIdNube(null);
+      setNubeVaciaConLocal(false);
+      ultimoHashGuardadoRef.current = "";
+    }
+  );
+  const ambitoVigente = ambito !== undefined && ambitoCargado === ambito;
 
   // Guardar automáticamente en localStorage
   useEffect(() => {
-    if (!cargado) return;
+    if (!cargado || !ambitoVigente) return;
     guardarEstadoLocal(estado);
-  }, [estado, cargado]);
+  }, [estado, cargado, ambitoVigente]);
 
   // Cargar desde Supabase cuando hay sesión activa
   useEffect(() => {
@@ -231,6 +239,8 @@ export default function ValoracionPage() {
   // Autoguardado con debounce hacia Supabase
   useEffect(() => {
     if (!cargado || !user || !supabase || !nubeListaRef.current) return;
+    // No autoguardar en la nube si el estado en memoria aún no corresponde a este usuario.
+    if (!ambitoVigente) return;
     if (nubeVaciaConLocal) return;
 
     const hashActual = JSON.stringify({ valoracion, planDesarrollo });
@@ -244,6 +254,7 @@ export default function ValoracionPage() {
   }, [
     cargado,
     guardarEnNubeAhora,
+    ambitoVigente,
     nubeVaciaConLocal,
     planDesarrollo,
     supabase,
