@@ -1,21 +1,27 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
+  AccionPlanDesarrollo,
   EstadoAnexo5,
   EstadoEvaluacionLocal,
   EvidenciaAnexo2,
+  ValoracionFinal,
 } from "@/lib/types";
 import {
   BUCKET_EVIDENCIAS,
   construirRutaStorageEvidencia,
   mapearLocalAEvidenciasNube,
   mapearLocalAPeriodoNube,
+  mapearLocalAPlanDesarrolloNube,
+  mapearLocalAValoracionNube,
   mapearNubeAEstadoLocal,
   validarArchivoEvidencia,
   type ComportamentalRow,
   type ContribucionRow,
   type EvidenciaRow,
   type PeriodoAnualRow,
+  type PlanDesarrolloRow,
   type PonderacionAreaRow,
+  type ValoracionFinalRow,
 } from "@/lib/supabase/storage-paths";
 
 export interface ResultadoCargaNube {
@@ -60,8 +66,8 @@ async function asegurarPerfilExiste(
 }
 
 /**
- * Carga la evaluación anual del docente autenticado desde Supabase.
- * Si se pasa `anioEscolar`, busca ese año primero; si no existe, devuelve `null`.
+ * Carga la evaluación anual del docente autenticado desde Supabase
+ * (Anexo 5, Anexo 2, Valoración Final y Plan de Desarrollo).
  */
 export async function cargarEvaluacionDesdeNube(
   supabase: SupabaseClient,
@@ -89,31 +95,46 @@ export async function cargarEvaluacionDesdeNube(
     return { periodoId: null, estado: null };
   }
 
-  const [pondRes, contribRes, compRes, evidRes] = await Promise.all([
-    supabase
-      .from("ponderaciones_area")
-      .select("periodo_id, area, porcentaje")
-      .eq("periodo_id", periodo.id),
-    supabase
-      .from("contribuciones")
-      .select(
-        "periodo_id, competencia_id, area, texto, criterios_texto, evidencias_previstas_texto, evidencias_segunda_valoracion_texto"
-      )
-      .eq("periodo_id", periodo.id),
-    supabase
-      .from("comportamentales_seleccionadas")
-      .select(
-        "periodo_id, competencia_id, evidencias_previstas, evidencias_segunda_valoracion"
-      )
-      .eq("periodo_id", periodo.id),
-    supabase
-      .from("evidencias")
-      .select(
-        "id, periodo_id, numero_folio, fecha_incorporacion, tipo, nombre, descripcion_o_enlace, archivo_storage_path, archivo_nombre_original, archivo_mime, archivo_size_bytes, competencias_soportadas, firma, observaciones"
-      )
-      .eq("periodo_id", periodo.id)
-      .order("numero_folio", { ascending: true }),
-  ]);
+  const [pondRes, contribRes, compRes, evidRes, valRes, planRes] =
+    await Promise.all([
+      supabase
+        .from("ponderaciones_area")
+        .select("periodo_id, area, porcentaje")
+        .eq("periodo_id", periodo.id),
+      supabase
+        .from("contribuciones")
+        .select(
+          "periodo_id, competencia_id, area, texto, criterios_texto, evidencias_previstas_texto, evidencias_segunda_valoracion_texto"
+        )
+        .eq("periodo_id", periodo.id),
+      supabase
+        .from("comportamentales_seleccionadas")
+        .select(
+          "periodo_id, competencia_id, evidencias_previstas, evidencias_segunda_valoracion"
+        )
+        .eq("periodo_id", periodo.id),
+      supabase
+        .from("evidencias")
+        .select(
+          "id, periodo_id, numero_folio, fecha_incorporacion, tipo, nombre, descripcion_o_enlace, archivo_storage_path, archivo_nombre_original, archivo_mime, archivo_size_bytes, competencias_soportadas, firma, observaciones"
+        )
+        .eq("periodo_id", periodo.id)
+        .order("numero_folio", { ascending: true }),
+      supabase
+        .from("valoraciones_finales")
+        .select(
+          "id, periodo_id, puntaje_funcional, puntaje_comportamental, puntaje_total, escala, observaciones_evaluador, fecha_notificacion, calificaciones_detalle"
+        )
+        .eq("periodo_id", periodo.id)
+        .maybeSingle(),
+      supabase
+        .from("planes_desarrollo")
+        .select(
+          "id, periodo_id, competencia_id, fortalezas, oportunidades_mejoramiento, acciones_desarrollo, fecha_seguimiento"
+        )
+        .eq("periodo_id", periodo.id)
+        .order("created_at", { ascending: true }),
+    ]);
 
   if (pondRes.error) {
     throw new Error(`Error cargando ponderaciones: ${pondRes.error.message}`);
@@ -127,6 +148,12 @@ export async function cargarEvaluacionDesdeNube(
   if (evidRes.error) {
     throw new Error(`Error cargando evidencias: ${evidRes.error.message}`);
   }
+  if (valRes.error) {
+    throw new Error(`Error cargando valoración final: ${valRes.error.message}`);
+  }
+  if (planRes.error) {
+    throw new Error(`Error cargando plan de desarrollo: ${planRes.error.message}`);
+  }
 
   const estado = mapearNubeAEstadoLocal({
     periodo,
@@ -134,6 +161,8 @@ export async function cargarEvaluacionDesdeNube(
     contribuciones: (contribRes.data ?? []) as ContribucionRow[],
     comportamentales: (compRes.data ?? []) as ComportamentalRow[],
     evidencias: (evidRes.data ?? []) as EvidenciaRow[],
+    valoracion: (valRes.data as ValoracionFinalRow | null) ?? null,
+    planDesarrollo: (planRes.data ?? []) as PlanDesarrolloRow[],
   });
 
   return { periodoId: periodo.id, estado };
@@ -270,6 +299,68 @@ export async function sincronizarEvidenciasEnNube(
 }
 
 /**
+ * Guarda o actualiza la Valoración Final Anual (calificaciones por competencia,
+ * puntajes ponderados, escala, observaciones y fecha de notificación) en Supabase.
+ */
+export async function guardarValoracionEnNube(
+  supabase: SupabaseClient,
+  _userId: string,
+  periodoId: string,
+  valoracion: ValoracionFinal,
+  anexo5?: EstadoAnexo5
+): Promise<void> {
+  const payload = mapearLocalAValoracionNube(periodoId, valoracion, anexo5);
+
+  const { error } = await supabase
+    .from("valoraciones_finales")
+    .upsert(payload, { onConflict: "periodo_id" });
+
+  if (error) {
+    throw new Error(`No se pudo guardar la valoración final: ${error.message}`);
+  }
+}
+
+/**
+ * Sincroniza el Plan de Desarrollo Personal y Profesional del periodo en Supabase.
+ */
+export async function sincronizarPlanDesarrolloEnNube(
+  supabase: SupabaseClient,
+  _userId: string,
+  periodoId: string,
+  plan: AccionPlanDesarrollo[]
+): Promise<AccionPlanDesarrollo[]> {
+  const filas = mapearLocalAPlanDesarrolloNube(periodoId, plan);
+
+  const { error: delError } = await supabase
+    .from("planes_desarrollo")
+    .delete()
+    .eq("periodo_id", periodoId);
+
+  if (delError) {
+    throw new Error(
+      `No se pudo actualizar el plan de desarrollo: ${delError.message}`
+    );
+  }
+
+  if (filas.length > 0) {
+    const { error: insError } = await supabase
+      .from("planes_desarrollo")
+      .insert(filas);
+
+    if (insError) {
+      throw new Error(
+        `No se pudieron guardar las acciones del plan de desarrollo: ${insError.message}`
+      );
+    }
+  }
+
+  return plan.map((item, idx) => ({
+    ...item,
+    id: filas[idx]?.id ?? item.id,
+  }));
+}
+
+/**
  * Sube un archivo de evidencia al bucket privado `evidencias` bajo `<userId>/<periodoId>/...`.
  */
 export async function subirArchivoEvidencia(
@@ -343,7 +434,8 @@ export async function eliminarArchivoEvidencia(
 }
 
 /**
- * Sube el estado local completo (Anexo 5 + Anexo 2) a la nube para el usuario autenticado.
+ * Sube el estado local completo (Anexo 5 + Anexo 2 + Valoración + Plan de Desarrollo)
+ * a la nube para el usuario autenticado.
  */
 export async function subirEstadoLocalANube(
   supabase: SupabaseClient,
@@ -361,5 +453,34 @@ export async function subirEstadoLocalANube(
     periodoId,
     estadoLocal.evidencias
   );
+
+  if (estadoLocal.valoracion) {
+    const tieneValoracion =
+      Object.values(estadoLocal.valoracion.calificaciones ?? {}).some(
+        (v) => v !== null && v !== undefined
+      ) ||
+      estadoLocal.valoracion.observacionesEvaluador.trim().length > 0 ||
+      estadoLocal.valoracion.fechaNotificacion.trim().length > 0;
+
+    if (tieneValoracion) {
+      await guardarValoracionEnNube(
+        supabase,
+        userId,
+        periodoId,
+        estadoLocal.valoracion,
+        estadoLocal.anexo5
+      );
+    }
+  }
+
+  if (estadoLocal.planDesarrollo && estadoLocal.planDesarrollo.length > 0) {
+    await sincronizarPlanDesarrolloEnNube(
+      supabase,
+      userId,
+      periodoId,
+      estadoLocal.planDesarrollo
+    );
+  }
+
   return { periodoId, evidencias };
 }

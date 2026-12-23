@@ -10,6 +10,8 @@ import {
   ExternalLink,
   FolderPlus,
   Paperclip,
+  FileSpreadsheet,
+  FileText,
   Printer,
   Trash2,
 } from "lucide-react";
@@ -41,6 +43,7 @@ import {
   cargarEstadoLocal,
   crearEstadoInicial,
   descargarArchivo,
+  descargarBinario,
   guardarEstadoLocal,
 } from "@/lib/storage";
 import type {
@@ -48,6 +51,8 @@ import type {
   EvidenciaAnexo2,
   TipoEvidencia,
 } from "@/lib/types";
+import { DOCX_MIME, generarDocxAnexo2 } from "@/lib/exportacion/word";
+import { XLSX_MIME, generarXlsxAnexo2 } from "@/lib/exportacion/excel";
 import {
   calcularCobertura,
   exportarAnexo2CSV,
@@ -395,6 +400,36 @@ export default function Anexo2Page() {
     }
   }
 
+  const [exportandoFormato, setExportandoFormato] = useState<"word" | "excel" | null>(null);
+
+  async function handleDescargarWord() {
+    setExportandoFormato("word");
+    try {
+      const bytes = await generarDocxAnexo2(estado.anexo5, estado.evidencias);
+      descargarBinario(
+        bytes,
+        `anexo-2-evidencias-${estado.anexo5.datosGenerales.anioEscolar}.docx`,
+        DOCX_MIME
+      );
+    } finally {
+      setExportandoFormato(null);
+    }
+  }
+
+  async function handleDescargarExcel() {
+    setExportandoFormato("excel");
+    try {
+      const bytes = await generarXlsxAnexo2(estado.anexo5, estado.evidencias);
+      descargarBinario(
+        bytes,
+        `anexo-2-evidencias-${estado.anexo5.datosGenerales.anioEscolar}.xlsx`,
+        XLSX_MIME
+      );
+    } finally {
+      setExportandoFormato(null);
+    }
+  }
+
   function handleDescargarCSV() {
     const csv = exportarAnexo2CSV(estado.evidencias, mapaNombresCompetencias);
     descargarArchivo(
@@ -438,6 +473,24 @@ export default function Anexo2Page() {
           >
             <Printer className="h-3.5 w-3.5" />
             Imprimir / PDF
+          </button>
+          <button
+            type="button"
+            disabled={exportandoFormato !== null}
+            onClick={handleDescargarWord}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-60"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            {exportandoFormato === "word" ? "Generando..." : "Word (.docx)"}
+          </button>
+          <button
+            type="button"
+            disabled={exportandoFormato !== null}
+            onClick={handleDescargarExcel}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            {exportandoFormato === "excel" ? "Generando..." : "Excel (.xlsx)"}
           </button>
           <button
             type="button"

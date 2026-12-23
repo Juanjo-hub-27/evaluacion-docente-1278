@@ -5,15 +5,23 @@ import {
 } from "@/data/anexo1-glosario";
 import { crearAnexo5Inicial } from "@/lib/storage";
 import type {
+  AccionPlanDesarrollo,
   AreaGestionDocente,
   ComportamentalConcertada,
   ContribucionConcertada,
+  EscalaValoracion,
   EstadoAnexo5,
   EstadoEvaluacionLocal,
   EvidenciaAnexo2,
   PlantillaAnexo5,
   TipoEvidencia,
+  ValoracionFinal,
 } from "@/lib/types";
+import {
+  calcularValoracionAnual,
+  crearValoracionInicial,
+  normalizarCalificacion,
+} from "@/lib/valoracion";
 import { renumerarFolios } from "@/lib/validaciones";
 
 export const BUCKET_EVIDENCIAS = "evidencias";
@@ -176,12 +184,36 @@ export interface EvidenciaRow {
   observaciones: string | null;
 }
 
+export interface ValoracionFinalRow {
+  id?: string;
+  periodo_id: string;
+  puntaje_funcional: number | null;
+  puntaje_comportamental: number | null;
+  puntaje_total?: number | null;
+  escala: EscalaValoracion | null;
+  observaciones_evaluador: string | null;
+  fecha_notificacion: string | null;
+  calificaciones_detalle?: Record<string, number | null> | null;
+}
+
+export interface PlanDesarrolloRow {
+  id: string;
+  periodo_id: string;
+  competencia_id: string;
+  fortalezas: string | null;
+  oportunidades_mejoramiento: string | null;
+  acciones_desarrollo: string;
+  fecha_seguimiento: string | null;
+}
+
 export interface DatosPeriodoNube {
   periodo: PeriodoAnualRow;
   ponderaciones: PonderacionAreaRow[];
   contribuciones: ContribucionRow[];
   comportamentales: ComportamentalRow[];
   evidencias: EvidenciaRow[];
+  valoracion?: ValoracionFinalRow | null;
+  planDesarrollo?: PlanDesarrolloRow[];
 }
 
 export function mapearLocalAPeriodoNube(
@@ -274,6 +306,81 @@ export function mapearLocalAEvidenciasNube(
     firma: ev.firma.trim() || null,
     observaciones: ev.observaciones.trim() || null,
   }));
+}
+
+export function mapearLocalAValoracionNube(
+  periodoId: string,
+  valoracion: ValoracionFinal,
+  anexo5?: EstadoAnexo5
+): Omit<ValoracionFinalRow, "id" | "puntaje_total"> {
+  const calificacionesLimpias: Record<string, number | null> = {};
+  for (const [compId, rawVal] of Object.entries(valoracion.calificaciones ?? {})) {
+    const norm = normalizarCalificacion(rawVal);
+    if (norm !== null) {
+      calificacionesLimpias[compId] = norm;
+    }
+  }
+
+  const fechaValida =
+    valoracion.fechaNotificacion &&
+    /^\d{4}-\d{2}-\d{2}$/.test(valoracion.fechaNotificacion)
+      ? valoracion.fechaNotificacion
+      : null;
+
+  if (anexo5) {
+    const resultado = calcularValoracionAnual(anexo5, {
+      ...valoracion,
+      calificaciones: calificacionesLimpias,
+    });
+    const hayCalifs =
+      resultado.funcionalesCalificadas > 0 ||
+      resultado.comportamentalesCalificadas > 0;
+    return {
+      periodo_id: periodoId,
+      puntaje_funcional: hayCalifs ? resultado.puntajeFuncional : null,
+      puntaje_comportamental: hayCalifs ? resultado.puntajeComportamental : null,
+      escala: resultado.escala,
+      observaciones_evaluador: valoracion.observacionesEvaluador.trim() || null,
+      fecha_notificacion: fechaValida,
+      calificaciones_detalle: calificacionesLimpias,
+    };
+  }
+
+  return {
+    periodo_id: periodoId,
+    puntaje_funcional: null,
+    puntaje_comportamental: null,
+    escala: null,
+    observaciones_evaluador: valoracion.observacionesEvaluador.trim() || null,
+    fecha_notificacion: fechaValida,
+    calificaciones_detalle: calificacionesLimpias,
+  };
+}
+
+export function mapearLocalAPlanDesarrolloNube(
+  periodoId: string,
+  plan: AccionPlanDesarrollo[],
+  generarId: () => string = () => {
+    return typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : "00000000-0000-4000-8000-000000000000";
+  }
+): PlanDesarrolloRow[] {
+  return plan
+    .filter((item) => item.competenciaId.trim() || item.accionesDesarrollo.trim())
+    .map((item) => ({
+      id: esUuidValido(item.id) ? item.id : generarId(),
+      periodo_id: periodoId,
+      competencia_id: item.competenciaId.trim() || "general",
+      fortalezas: item.fortalezas.trim() || null,
+      oportunidades_mejoramiento: item.oportunidadesMejoramiento.trim() || null,
+      acciones_desarrollo: item.accionesDesarrollo.trim() || "Por definir",
+      fecha_seguimiento:
+        item.fechaSeguimiento && /^\d{4}-\d{2}-\d{2}$/.test(item.fechaSeguimiento)
+          ? item.fechaSeguimiento
+          : null,
+    }));
 }
 
 export function mapearNubeAEstadoLocal(
@@ -369,6 +476,39 @@ export function mapearNubeAEstadoLocal(
       actualizadoEn: periodo.updated_at ?? new Date().toISOString(),
     },
     evidencias: renumerarFolios(evidenciasOrdenadas),
+    valoracion: datos.valoracion
+      ? {
+          calificaciones:
+            datos.valoracion.calificaciones_detalle &&
+            typeof datos.valoracion.calificaciones_detalle === "object"
+              ? { ...datos.valoracion.calificaciones_detalle }
+              : {},
+          observacionesEvaluador:
+            datos.valoracion.observaciones_evaluador ?? "",
+          fechaNotificacion: datos.valoracion.fecha_notificacion ?? "",
+        }
+      : crearValoracionInicial(),
+    planDesarrollo: Array.isArray(datos.planDesarrollo)
+      ? datos.planDesarrollo.map<AccionPlanDesarrollo>((row) => {
+          const nombreFunc = COMPETENCIAS_FUNCIONALES_DOCENTE.find(
+            (c) => c.id === row.competencia_id
+          );
+          const nombreComp = COMPETENCIAS_COMPORTAMENTALES.find(
+            (c) => c.id === row.competencia_id
+          );
+          return {
+            id: row.id,
+            competenciaId: row.competencia_id,
+            competenciaNombre: nombreFunc
+              ? obtenerNombreOficialAnexo5(nombreFunc)
+              : (nombreComp?.nombre ?? row.competencia_id),
+            fortalezas: row.fortalezas ?? "",
+            oportunidadesMejoramiento: row.oportunidades_mejoramiento ?? "",
+            accionesDesarrollo: row.acciones_desarrollo ?? "",
+            fechaSeguimiento: row.fecha_seguimiento ?? "",
+          };
+        })
+      : [],
   };
 }
 
@@ -391,11 +531,22 @@ export function tieneDatosLocalesSignificativos(
   );
   const tieneComportamentales = estado.anexo5.comportamentales.length > 0;
   const tieneEvidencias = estado.evidencias.length > 0;
+  const tieneValoracion = Boolean(
+    estado.valoracion &&
+      (Object.values(estado.valoracion.calificaciones ?? {}).some(
+        (v) => v !== null && v !== undefined
+      ) ||
+        estado.valoracion.observacionesEvaluador.trim().length > 0 ||
+        estado.valoracion.fechaNotificacion.trim().length > 0)
+  );
+  const tienePlan = (estado.planDesarrollo?.length ?? 0) > 0;
 
   return (
     tieneDatosGenerales ||
     tieneContribuciones ||
     tieneComportamentales ||
-    tieneEvidencias
+    tieneEvidencias ||
+    tieneValoracion ||
+    tienePlan
   );
 }

@@ -106,10 +106,58 @@ export interface EvidenciaAnexo2 {
   archivoSizeBytes?: number | null;
 }
 
+export type EscalaValoracion =
+  | "Sobresaliente"
+  | "Satisfactorio"
+  | "No satisfactorio";
+
+export interface ValoracionFinal {
+  /** Calificación 1–100 (o null si aún no se califica) por competenciaId */
+  calificaciones: Record<string, number | null>;
+  observacionesEvaluador: string;
+  fechaNotificacion: string; // YYYY-MM-DD o ""
+}
+
+export interface AccionPlanDesarrollo {
+  id: string;
+  competenciaId: string;
+  competenciaNombre: string;
+  fortalezas: string;
+  oportunidadesMejoramiento: string;
+  accionesDesarrollo: string;
+  fechaSeguimiento: string; // YYYY-MM-DD o ""
+}
+
+export interface DetalleCalificacionCompetencia {
+  competenciaId: string;
+  nombre: string;
+  tipo: "funcional" | "comportamental";
+  area?: AreaGestionDocente;
+  pesoPorcentual: number;
+  calificacion: number | null;
+  aportePonderado: number;
+}
+
+export interface ResultadoValoracionAnual {
+  puntajeFuncional: number;
+  puntajeComportamental: number;
+  puntajeTotal: number;
+  escala: EscalaValoracion | null;
+  funcionalesCalificadas: number;
+  totalFuncionales: number;
+  comportamentalesCalificadas: number;
+  totalComportamentales: number;
+  completa: boolean;
+  detallesFuncionales: DetalleCalificacionCompetencia[];
+  detallesComportamentales: DetalleCalificacionCompetencia[];
+}
+
 export interface EstadoEvaluacionLocal {
   version: number;
   anexo5: EstadoAnexo5;
   evidencias: EvidenciaAnexo2[];
+  valoracion?: ValoracionFinal;
+  planDesarrollo?: AccionPlanDesarrollo[];
 }
 
 export interface ResultadoValidacionPonderacion {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/storage";
 import { cargarEvaluacionDesdeNube } from "@/lib/supabase/cloud-sync";
 import { calcularCobertura, validarAnexo5 } from "@/lib/validaciones";
+import { calcularValoracionAnual } from "@/lib/valoracion";
 import type { EstadoEvaluacionLocal } from "@/lib/types";
 
 export default function HomePage() {
@@ -66,6 +68,7 @@ export default function HomePage() {
 
   const validacion = validarAnexo5(estado.anexo5);
   const cobertura = calcularCobertura(estado.anexo5, estado.evidencias);
+  const valoracionAnual = calcularValoracionAnual(estado.anexo5, estado.valoracion);
 
   return (
     <div className="space-y-8">
@@ -289,6 +292,43 @@ export default function HomePage() {
             </div>
             <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-blue-700">
               Abrir Carpeta / Anexo 2 <ArrowRight className="h-4 w-4" />
+            </span>
+          </Link>
+
+          <Link
+            href="/valoracion"
+            className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-blue-300 hover:shadow-md"
+          >
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                  <Award className="h-5 w-5" />
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    valoracionAnual.escala === "Sobresaliente"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : valoracionAnual.escala === "Satisfactorio"
+                        ? "bg-blue-100 text-blue-800"
+                        : valoracionAnual.escala === "No satisfactorio"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {valoracionAnual.escala
+                    ? `${valoracionAnual.puntajeTotal.toFixed(1).replace(".", ",")} · ${valoracionAnual.escala}`
+                    : "Pendiente"}
+                </span>
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-slate-900 group-hover:text-blue-700">
+                Valoración final y Plan de Desarrollo
+              </h3>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Calcula la calificación única anual (70 % funcionales + 30 % comportamentales), registra el Plan de Desarrollo y exporta a Word (.docx) o Excel (.xlsx).
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-blue-700">
+              Abrir Valoración y cierre <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
         </div>
