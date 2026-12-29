@@ -50,14 +50,14 @@ export function Navbar() {
             <span className="block text-sm font-bold text-slate-900">
               Evaluación Docente 1278
             </span>
-            <span className="block text-xs text-slate-500">
+            <span className="block whitespace-nowrap text-xs text-slate-500">
               Guía 31 MEN · Anexos 1, 2 y 5 · Valoración
             </span>
           </div>
         </Link>
 
         {/* Navegación escritorio */}
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 xl:flex">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const activo =
@@ -69,7 +69,7 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={
-                  "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
+                  "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
                   (activo
                     ? "bg-blue-50 text-blue-800 ring-1 ring-inset ring-blue-200"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")
@@ -89,7 +89,7 @@ export function Navbar() {
                 : "Modo local · Inicia sesión para guardar en la nube"
             }
             className={
-              "ml-2 flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
+              "ml-2 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
               (cuentaActiva
                 ? "bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200"
                 : user
@@ -110,7 +110,7 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => setAbierto((v) => !v)}
-          className="inline-flex items-center justify-center rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+          className="inline-flex items-center justify-center rounded-lg p-2 text-slate-600 hover:bg-slate-100 xl:hidden"
           aria-label="Abrir menú de navegación"
         >
           {abierto ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -119,7 +119,7 @@ export function Navbar() {
 
       {/* Menú móvil */}
       {abierto && (
-        <nav className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+        <nav className="border-t border-slate-200 bg-white px-4 py-3 xl:hidden">
           <div className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
