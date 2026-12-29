@@ -10,8 +10,9 @@ import {
   subscribeInstallPrompt,
 } from "@/lib/pwa-install";
 
-const APK_WORKFLOW_URL =
-  "https://github.com/Juanjo-hub-27/evaluacion-docente-1278/actions/workflows/android-apk.yml";
+/** Descarga directa y pública del APK (release continua «apk-latest»); no requiere cuenta de GitHub. */
+export const APK_DESCARGA_PUBLICA_URL =
+  "https://github.com/Juanjo-hub-27/evaluacion-docente-1278/releases/download/apk-latest/evaluacion-docente-1278.apk";
 const RELEASES_URL =
   "https://github.com/Juanjo-hub-27/evaluacion-docente-1278/releases";
 
@@ -103,13 +104,11 @@ export function AndroidInstallCard() {
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs">
         <a
-          href={APK_WORKFLOW_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 font-medium text-blue-800 hover:underline"
+          href={APK_DESCARGA_PUBLICA_URL}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-900 px-3 py-2 font-semibold text-white hover:bg-blue-800"
         >
-          Descargar APK (GitHub Actions)
-          <ExternalLink className="h-3.5 w-3.5" />
+          <Download className="h-3.5 w-3.5" />
+          Descargar APK para Android
         </a>
         <span className="text-slate-300">·</span>
         <a
@@ -118,10 +117,16 @@ export function AndroidInstallCard() {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 hover:underline"
         >
-          Versiones / Releases
+          Otras versiones
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+        La descarga del APK es pública: no necesitas cuenta de GitHub. Si Android
+        avisa que el archivo puede ser peligroso, elige «Descargar de todos modos»
+        y, al abrirlo, permite «Instalar aplicaciones desconocidas» para tu
+        navegador.
+      </p>
     </section>
   );
 }

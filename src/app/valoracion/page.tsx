@@ -13,7 +13,6 @@ import {
   Info,
   Plus,
   Printer,
-  Save,
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -531,17 +530,6 @@ export default function ValoracionPage() {
             {exportando === "excel" ? "Generando..." : "Excel (.xlsx)"}
           </button>
 
-          {user && (
-            <button
-              type="button"
-              disabled={estadoNube === "guardando"}
-              onClick={guardarEnNubeAhora}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
-            >
-              <Save className="h-3.5 w-3.5" />
-              Guardar en la nube
-            </button>
-          )}
         </div>
       </div>
 

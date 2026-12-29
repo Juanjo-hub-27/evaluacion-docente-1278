@@ -9,10 +9,17 @@ on:
       - main
   workflow_dispatch:
 
+# Por defecto el token del repositorio es de solo lectura; para publicar el APK
+# en GitHub Releases (descarga pública sin cuenta de GitHub) se necesita escritura.
+permissions:
+  contents: read
+
 jobs:
   build-android-apk:
     name: Compilar APK de Android
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -56,3 +63,31 @@ jobs:
           name: evaluacion-docente-1278-apk
           path: evaluacion-docente-1278.apk
           retention-days: 30
+
+      # Publicación pública: release continua con etiqueta fija "apk-latest".
+      # URL estable de descarga directa (sin iniciar sesión en GitHub):
+      # https://github.com/Juanjo-hub-27/evaluacion-docente-1278/releases/download/apk-latest/evaluacion-docente-1278.apk
+      # No se ejecuta en pull requests (su token es de solo lectura).
+      - name: Publish APK to public rolling release (apk-latest)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          NOTAS="APK de Android más reciente de **Evaluación Docente – Decreto 1278**, compilado automáticamente desde la rama `main`.
+
+          Descarga directa (no necesitas cuenta de GitHub): [evaluacion-docente-1278.apk](https://github.com/${GH_REPO}/releases/download/apk-latest/evaluacion-docente-1278.apk)
+
+          Última compilación: commit ${GITHUB_SHA}."
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest evaluacion-docente-1278.apk --clobber
+            gh release edit apk-latest --title "APK Android (última versión)" --notes "$NOTAS" --prerelease
+          else
+            gh release create apk-latest evaluacion-docente-1278.apk \
+              --target "$GITHUB_SHA" \
+              --title "APK Android (última versión)" \
+              --notes "$NOTAS" \
+              --prerelease \
+              --latest=false
+          fi

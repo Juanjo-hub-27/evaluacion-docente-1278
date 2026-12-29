@@ -233,10 +233,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Accesos directos a los 3 anexos */}
+      {/* Accesos directos a los anexos y a la valoración */}
       <section aria-labelledby="anexos-heading" className="space-y-4">
         <h2 id="anexos-heading" className="text-lg font-semibold text-slate-900">
-          Módulos de la evaluación (Anexos 1, 5 y 2)
+          Módulos de la evaluación (Anexos 1, 5 y 2, y Valoración)
         </h2>
         <div className="grid gap-5 md:grid-cols-3">
           <Link
