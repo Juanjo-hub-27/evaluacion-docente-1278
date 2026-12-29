@@ -51,7 +51,7 @@ export function Navbar() {
               Evaluación Docente 1278
             </span>
             <span className="block text-xs text-slate-500">
-              Guía 31 MEN · Anexos 1, 2 y 5
+              Guía 31 MEN · Anexos 1, 2 y 5 · Valoración
             </span>
           </div>
         </Link>

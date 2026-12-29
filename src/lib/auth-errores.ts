@@ -105,6 +105,38 @@ export function translateAuthError(
     return "El registro de nuevas cuentas está deshabilitado en este momento. Consulta con el administrador de la aplicación.";
   }
 
+  if (
+    m.includes("otp_expired") ||
+    m.includes("email link is invalid or has expired") ||
+    m.includes("token has expired or is invalid") ||
+    m.includes("invalid or expired") ||
+    m.includes("flow state") ||
+    m.includes("flow_state") ||
+    m.includes("code verifier") ||
+    m.includes("bad_code_verifier") ||
+    m.includes("access_denied")
+  ) {
+    return "El enlace para restablecer la contraseña no es válido, ya venció o ya fue usado. Pide un enlace nuevo desde «¿Olvidaste tu contraseña?».";
+  }
+
+  if (
+    m.includes("same_password") ||
+    m.includes("should be different from the old password")
+  ) {
+    return "La nueva contraseña debe ser diferente de la anterior. Escribe otra contraseña.";
+  }
+
+  if (
+    m.includes("email address not authorized") ||
+    m.includes("email_address_not_authorized")
+  ) {
+    return "No se pudo enviar el correo a esa dirección. Revisa que el correo esté bien escrito o consulta con el administrador de la aplicación.";
+  }
+
+  if (m.includes("over_email_send_rate_limit") || m.includes("email rate limit")) {
+    return "Se enviaron demasiados correos en poco tiempo. Espera unos minutos antes de pedir otro enlace.";
+  }
+
   if (m.includes("session missing") || m.includes("session_not_found") || m.includes("jwt expired")) {
     return "Tu sesión expiró. Vuelve a iniciar sesión para continuar.";
   }

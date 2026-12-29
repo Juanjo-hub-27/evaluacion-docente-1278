@@ -11,7 +11,7 @@ import {
   FileEdit,
   FileText,
   Printer,
-  RotateCcw,
+  Trash2,
   Sparkles,
 } from "lucide-react";
 import {
@@ -68,6 +68,10 @@ export default function Anexo5Page() {
   const [nubeVaciaConLocal, setNubeVaciaConLocal] = useState(false);
   const nubeListaRef = useRef(false);
   const omitirAutoGuardadoRef = useRef(false);
+  const [confirmarRestablecer, setConfirmarRestablecer] = useState(false);
+  const [mensajeRestablecido, setMensajeRestablecido] = useState<string | null>(
+    null
+  );
 
   const { ambito, ambitoCargado } = useCargarEstadoPorAmbito(
     setEstado,
@@ -356,13 +360,31 @@ export default function Anexo5Page() {
   }
 
   function handleRestablecer() {
-    if (
-      window.confirm(
-        "¿Deseas limpiar el borrador local del Anexo 5 y las evidencias guardadas en este navegador?"
-      )
-    ) {
-      setEstado(limpiarEstadoLocal());
+    setMensajeRestablecido(null);
+    setConfirmarRestablecer(true);
+  }
+
+  function cancelarRestablecer() {
+    setConfirmarRestablecer(false);
+  }
+
+  function confirmarRestablecerBorrador() {
+    // El restablecimiento solo borra la copia de ESTE navegador. Si hay sesión,
+    // el cambio de estado dispararía el autoguardado en la nube y sobrescribiría
+    // el Anexo 5 guardado allí con un borrador vacío: se omite ese autoguardado.
+    if (user && supabase) {
+      const inicial = crearEstadoInicial();
+      if (JSON.stringify(estado.anexo5) !== JSON.stringify(inicial.anexo5)) {
+        omitirAutoGuardadoRef.current = true;
+      }
     }
+    setEstado(limpiarEstadoLocal());
+    setConfirmarRestablecer(false);
+    setMensajeRestablecido(
+      user
+        ? "Se borró el borrador guardado en este navegador. Tu expediente en la nube no se modificó: usa «Descargar copia desde la nube» en Cuenta / Nube si quieres recuperarlo aquí."
+        : "Se borró el borrador guardado en este navegador."
+    );
   }
 
   const esDosColumnas = anexo5.plantilla === "guia-31-2-col";
@@ -452,16 +474,126 @@ export default function Anexo5Page() {
             JSON
           </button>
 
-          <button
-            type="button"
-            onClick={handleRestablecer}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-700"
-            title="Restablecer borrador local"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
         </div>
       </div>
+
+      {/* Zona separada: restablecer borrador local (acción destructiva) */}
+      <div className="no-print flex flex-col gap-2 rounded-xl border border-dashed border-red-200 bg-red-50/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs leading-relaxed text-slate-600">
+          ¿Quieres empezar de cero en este navegador? El botón{" "}
+          <strong>«Restablecer borrador local»</strong> borra la copia guardada
+          en este navegador. Te pedirá confirmación antes de borrar.
+        </p>
+        <button
+          type="button"
+          onClick={handleRestablecer}
+          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 sm:self-auto"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Restablecer borrador local
+        </button>
+      </div>
+
+      {mensajeRestablecido && (
+        <div
+          role="status"
+          className="no-print flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{mensajeRestablecido}</span>
+        </div>
+      )}
+
+      {confirmarRestablecer && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") cancelarRestablecer();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-restablecer"
+            aria-describedby="detalle-restablecer"
+            className="w-full max-w-lg rounded-2xl border border-red-200 bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div className="space-y-3">
+                <h2
+                  id="titulo-restablecer"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  ¿Restablecer el borrador local?
+                </h2>
+                <div
+                  id="detalle-restablecer"
+                  className="space-y-2 text-sm leading-relaxed text-slate-700"
+                >
+                  <p>
+                    Se borrará <strong>todo lo guardado en este navegador</strong>:
+                  </p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    <li>
+                      el <strong>Anexo 5</strong> completo (datos generales,
+                      ponderaciones, las 8 contribuciones y las 3 competencias
+                      comportamentales);
+                    </li>
+                    <li>
+                      todas las <strong>evidencias del Anexo 2</strong>;
+                    </li>
+                    <li>
+                      la <strong>valoración final</strong> y el{" "}
+                      <strong>plan de desarrollo</strong>.
+                    </li>
+                  </ul>
+                  {user ? (
+                    <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-blue-900">
+                      Tienes la sesión iniciada: lo que está guardado en{" "}
+                      <strong>la nube no se borra</strong>. Si luego quieres
+                      recuperar esa copia en este navegador, ve a{" "}
+                      <strong>Cuenta / Nube</strong> y pulsa{" "}
+                      <strong>«Descargar copia desde la nube»</strong>. Ten en
+                      cuenta que, si después de restablecer sigues editando con
+                      la sesión iniciada, esos cambios nuevos sí se guardarán en
+                      la nube.
+                    </p>
+                  ) : (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
+                      Estás trabajando <strong>sin cuenta</strong>: este
+                      navegador es el único lugar donde está tu borrador, así
+                      que <strong>no podrás recuperarlo</strong>. Si quieres
+                      conservar una copia, pulsa «Cancelar» y descarga primero
+                      el archivo <strong>JSON</strong> o el <strong>Word</strong>.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={cancelarRestablecer}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarRestablecerBorrador}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+              >
+                <Trash2 className="h-4 w-4" />
+                Sí, borrar el borrador de este navegador
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Estado de validación normativa */}
       <div

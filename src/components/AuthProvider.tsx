@@ -12,6 +12,11 @@ import {
 import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
+  CLAVE_RECUPERACION,
+  RUTA_RESTABLECER,
+  capturarRetornoAuthInicial,
+} from "@/lib/recuperacion";
+import {
   definirAmbitoLocal,
   limpiarDatosLocalesAlCerrarSesion,
 } from "@/lib/storage";
@@ -22,6 +27,13 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
+  /**
+   * Hay una recuperación de contraseña en curso (el docente abrió el enlace
+   * del correo «¿Olvidaste tu contraseña?»).
+   */
+  recuperacionContrasena: boolean;
+  /** Marca la recuperación como terminada (contraseña cambiada o cancelada). */
+  finalizarRecuperacion: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -31,6 +43,8 @@ const AuthContext = createContext<AuthContextValue>({
   session: null,
   user: null,
   loading: false,
+  recuperacionContrasena: false,
+  finalizarRecuperacion: () => {},
   signOut: async () => {},
 });
 
@@ -40,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(supabaseConfigured);
+  const [recuperacionContrasena, setRecuperacionContrasena] = useState(false);
   /** Último usuario autenticado conocido (para limpiar su copia local al salir). */
   const ultimoUsuarioRef = useRef<string | null>(null);
 
@@ -51,6 +66,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     let activo = true;
+
+    const marcarRecuperacion = () => {
+      try {
+        window.sessionStorage.setItem(CLAVE_RECUPERACION, "1");
+      } catch {
+        // sessionStorage puede no estar disponible; el estado en memoria basta.
+      }
+      setRecuperacionContrasena(true);
+    };
+
+    // Enlace de recuperación vencido o ya usado, o enlace con type=recovery.
+    const retorno = capturarRetornoAuthInicial() ?? {
+      esRecuperacion: false,
+      tieneCodigoPkce: false,
+      error: null,
+      errorCode: null,
+      descripcionError: null,
+    };
+    if (retorno.esRecuperacion) {
+      marcarRecuperacion();
+      if (window.location.pathname !== RUTA_RESTABLECER) {
+        window.location.replace(RUTA_RESTABLECER + window.location.search + window.location.hash);
+      }
+    }
+    try {
+      if (window.sessionStorage.getItem(CLAVE_RECUPERACION) === "1") {
+        setRecuperacionContrasena(true);
+      }
+    } catch {
+      // ignorar
+    }
 
     const aplicarSesion = (nextSession: Session | null, evento?: string) => {
       const nextId = nextSession?.user?.id ?? null;
@@ -88,6 +134,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!activo) return;
+      if (event === "PASSWORD_RECOVERY") {
+        marcarRecuperacion();
+        // Si Supabase devolvió el enlace a otra página (p. ej. la portada,
+        // cuando la URL de retorno no está permitida), llevar al formulario.
+        if (window.location.pathname !== RUTA_RESTABLECER) {
+          window.location.replace(RUTA_RESTABLECER);
+          return;
+        }
+      }
+      if (event === "SIGNED_OUT") {
+        try {
+          window.sessionStorage.removeItem(CLAVE_RECUPERACION);
+        } catch {
+          // ignorar
+        }
+        setRecuperacionContrasena(false);
+      }
       aplicarSesion(nextSession ?? null, event);
       setSession(nextSession ?? null);
       setLoading(false);
@@ -117,6 +180,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (errorRemoto) throw errorRemoto;
   }, [supabase, session]);
 
+  const finalizarRecuperacion = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(CLAVE_RECUPERACION);
+    } catch {
+      // ignorar
+    }
+    setRecuperacionContrasena(false);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       supabase,
@@ -124,9 +196,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       user: session?.user ?? null,
       loading,
+      recuperacionContrasena,
+      finalizarRecuperacion,
       signOut,
     }),
-    [supabase, supabaseConfigured, session, loading, signOut]
+    [
+      supabase,
+      supabaseConfigured,
+      session,
+      loading,
+      recuperacionContrasena,
+      finalizarRecuperacion,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

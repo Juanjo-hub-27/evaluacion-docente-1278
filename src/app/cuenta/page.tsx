@@ -9,6 +9,7 @@ import {
   CloudDownload,
   CloudOff,
   CloudUpload,
+  KeyRound,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -32,12 +33,15 @@ import {
   translateAuthError,
   translateAuthException,
 } from "@/lib/auth-errores";
+import { urlRedireccionRecuperacion } from "@/lib/recuperacion";
 import type { EstadoEvaluacionLocal } from "@/lib/types";
 
 export default function CuentaPage() {
   const { supabase, supabaseConfigured, user, loading, signOut } = useAuth();
 
-  const [modoAuth, setModoAuth] = useState<"login" | "registro">("login");
+  const [modoAuth, setModoAuth] = useState<"login" | "registro" | "recuperar">(
+    "login"
+  );
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,6 +60,13 @@ export default function CuentaPage() {
   const [sincronizando, setSincronizando] = useState(false);
 
   const ambito = useAmbitoLocal();
+
+  // Enlace «Pedir un enlace nuevo» desde la página de restablecer contraseña.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("recuperar") === "1") setModoAuth("recuperar");
+  }, []);
 
   // Recargar el estado local cada vez que cambia el usuario o la sesión.
   useEffect(() => {
@@ -123,6 +134,37 @@ export default function CuentaPage() {
       }
     } catch (err) {
       setErrorMsg(translateAuthException(err, "Error inesperado al iniciar sesión."));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function handleRecuperarContrasena(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const correo = email.trim();
+    if (!correo) {
+      setErrorMsg("Escribe el correo electrónico con el que creaste tu cuenta.");
+      return;
+    }
+    setEnviando(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+        redirectTo: urlRedireccionRecuperacion(),
+      });
+      if (error) {
+        setErrorMsg(translateAuthError(error.message, error.code));
+      } else {
+        setInfoMsg(
+          "Si existe una cuenta con ese correo, te enviamos un mensaje con un enlace para crear una nueva contraseña. Revisa tu bandeja de entrada y la carpeta de spam. El enlace vence después de un tiempo y solo sirve una vez."
+        );
+      }
+    } catch (err) {
+      setErrorMsg(
+        translateAuthException(err, "No se pudo enviar el correo de recuperación.")
+      );
     } finally {
       setEnviando(false);
     }
@@ -358,7 +400,7 @@ export default function CuentaPage() {
               }}
               className={
                 "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition " +
-                (modoAuth === "login"
+                (modoAuth !== "registro"
                   ? "bg-blue-700 text-white"
                   : "text-slate-600 hover:bg-slate-100")
               }
@@ -385,7 +427,58 @@ export default function CuentaPage() {
             </button>
           </div>
 
-          {modoAuth === "login" ? (
+          {modoAuth === "recuperar" ? (
+            <form onSubmit={handleRecuperarContrasena} className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <KeyRound className="h-4 w-4 text-blue-700" />
+                  Recuperar contraseña
+                </h2>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Escribe el correo con el que creaste tu cuenta. Te enviaremos
+                  un enlace para crear una nueva contraseña.
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor="cuenta-recuperar-correo"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Correo electrónico
+                </label>
+                <input
+                  id="cuenta-recuperar-correo"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="docente@institucion.edu.co"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={enviando}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-60"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  {enviando ? "Enviando..." : "Enviar enlace de recuperación"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoAuth("login");
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  ← Volver a iniciar sesión
+                </button>
+              </div>
+            </form>
+          ) : modoAuth === "login" ? (
             <form onSubmit={handleIniciarSesion} className="space-y-4">
               <div>
                 <label
@@ -430,6 +523,19 @@ export default function CuentaPage() {
                 <LogIn className="h-4 w-4" />
                 {enviando ? "Ingresando..." : "Iniciar sesión"}
               </button>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoAuth("recuperar");
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleCrearCuenta} className="space-y-4">
