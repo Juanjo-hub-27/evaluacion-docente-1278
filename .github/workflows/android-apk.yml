@@ -75,7 +75,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          NOTAS="APK de Android más reciente de **Evaluación Docente – Decreto 1278**, compilado automáticamente desde la rama `main`.
+          NOTAS="APK de Android más reciente de **Evaluación Docente – Decreto 1278**, compilado automáticamente desde la rama main.
 
           Descarga directa (no necesitas cuenta de GitHub): [evaluacion-docente-1278.apk](https://github.com/${GH_REPO}/releases/download/apk-latest/evaluacion-docente-1278.apk)
 
